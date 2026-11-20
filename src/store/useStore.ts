@@ -1,0 +1,59 @@
+import { create } from "zustand";
+import { DEFAULT_BACKGROUND } from "../constants";
+import type { SketchElement, ToolType } from "../types";
+
+type StoreState = {
+  //persistent => saved and shared
+  elements: SketchElement[];
+  scrollX: number;
+  scrollY: number;
+  zoom: number;
+  viewBackgroundColor: string;
+
+  // never saved
+  activeTool: ToolType;
+  selectedElementIds: Record<string, true>;
+  draggingElement: SketchElement | null; // the shape which is being drawn now
+
+  //actions
+  setTool: (tool: ToolType) => void;
+  setCamera: (camera: {
+    scrollX: number;
+    scrollY: number;
+    zoom: number;
+  }) => void;
+  addElement: (el: SketchElement) => void;
+  updateElement: (id: string, patch: Partial<SketchElement>) => void;
+  setElements: (elements: SketchElement[]) => void;
+  setDraggingElement: (el: SketchElement | null) => void;
+  setSelected: (ids: Record<string, true>) => void;
+};
+
+export const useStore = create<StoreState>((set) => ({
+  elements: [],
+  scrollX: 0,
+  scrollY: 0,
+  zoom: 1,
+  viewBackgroundColor: DEFAULT_BACKGROUND,
+
+  activeTool: "select",
+  selectedElementIds: {},
+  draggingElement: null,
+
+  setTool: (tool) => set({ activeTool: tool }),
+  setCamera: (camera) => set(camera),
+  addElement: (el) => set((s) => ({ elements: { ...s.elements, el } })),
+
+  updateElement: (id, patch) =>
+    set((s) => ({
+      elements: s.elements.map((el) =>
+        el.id === id ? ({ ...el, ...patch } as SketchElement) : el,
+      ),
+    })),
+
+  setElements: (elements) => set({ elements }),
+
+  setDraggingElement: (el) => set({ draggingElement: el }),
+
+  setSelected: (ids) => set({ selectedElementIds: ids }),
+}));
