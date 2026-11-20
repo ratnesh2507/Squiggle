@@ -1,0 +1,34 @@
+import type { ElementStyle, ToolType } from "./types";
+
+export const SCENE_VERSION = 1;
+export const STORAGE_KEY = "board:scene";
+
+export const ZOOM_MIN = 0.1;
+export const ZOOM_MAX = 30;
+export const ZOOM_STEP = 1.1; // multiply/divide per wheel tick or button click
+
+export const HANDLE_SIZE = 8; // screen pixels (don't scale with zoom)
+export const HIT_THRESHOLD = 6; // screen pixels of forgiveness when clicking
+
+export const DEFAULT_BACKGROUND = "#121212";
+
+export const DEFAULT_STYLE: ElementStyle = {
+  strokeColor: "#e3e3e3",
+  backgroundColor: "transparent",
+  strokeWidth: 2,
+  roughness: 1,
+  opacity: 100,
+};
+
+export const TOOL_SHORTCUTS: Record<string, ToolType> = {
+  v: "select",
+  h: "hand",
+  r: "rectangle",
+  d: "diamond",
+  o: "ellipse",
+  a: "arrow",
+  l: "line",
+  p: "freedraw",
+  t: "text",
+  e: "eraser",
+};
