@@ -7,6 +7,7 @@ import {
   onPointerDown,
   onPointerMove,
   onPointerUp,
+  onWheel,
 } from "./pointerHandlers";
 
 export function Canvas() {
@@ -47,21 +48,27 @@ export function Canvas() {
 
     resize();
     window.addEventListener("resize", resize);
+    // React's onWheel is passive, so preventDefault wouldn't stop browser zoom/scroll.
+    canvas.addEventListener("wheel", onWheel, { passive: false });
     const unsubscribe = useStore.subscribe(schedule);
 
     return () => {
       window.removeEventListener("resize", resize);
+      canvas.removeEventListener("wheel", onWheel);
       unsubscribe();
       if (frame) cancelAnimationFrame(frame);
     };
   }, []);
 
   const activeTool = useStore((s) => s.activeTool);
-  const cursorClass =
-    activeTool === "select"
-      ? "cursor-default"
-      : activeTool === "hand"
-        ? "cursor-grab"
+  const isPanning = useStore((s) => s.isPanning);
+  const isSpaceHeld = useStore((s) => s.isSpaceHeld);
+  const cursorClass = isPanning
+    ? "cursor-grabbing"
+    : activeTool === "hand" || isSpaceHeld
+      ? "cursor-grab"
+      : activeTool === "select"
+        ? "cursor-default"
         : "cursor-crosshair";
 
   return (
@@ -71,6 +78,10 @@ export function Canvas() {
       onPointerMove={(e) => onPointerMove(e.nativeEvent)}
       onPointerUp={(e) => onPointerUp(e.nativeEvent, e.currentTarget)}
       onPointerCancel={onPointerCancel}
+      // stops the browser's middle-click autoscroll
+      onMouseDown={(e) => {
+        if (e.button === 1) e.preventDefault();
+      }}
       className={`fixed inset-0 block h-full w-full touch-none ${cursorClass}`}
     />
   );

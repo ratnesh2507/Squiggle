@@ -32,3 +32,5 @@ export const TOOL_SHORTCUTS: Record<string, ToolType> = {
   t: "text",
   e: "eraser",
 };
+
+export const WHEEL_ZOOM_SENSITIVITY = 0.002; // zoom factor = exp(-deltaY * this)

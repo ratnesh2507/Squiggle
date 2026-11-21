@@ -14,6 +14,8 @@ type StoreState = {
   activeTool: ToolType;
   selectedElementIds: Record<string, true>;
   draggingElement: SketchElement | null; // the shape which is being drawn now
+  isPanning: boolean; // a pan drag is in progress (drives the grabbing cursor)
+  isSpaceHeld: boolean; // Space is down (temporary hand tool)
 
   //actions
   setTool: (tool: ToolType) => void;
@@ -27,6 +29,8 @@ type StoreState = {
   setElements: (elements: SketchElement[]) => void;
   setDraggingElement: (el: SketchElement | null) => void;
   setSelected: (ids: Record<string, true>) => void;
+  setPanning: (v: boolean) => void;
+  setSpaceHeld: (v: boolean) => void;
 };
 
 export const useStore = create<StoreState>((set) => ({
@@ -39,6 +43,8 @@ export const useStore = create<StoreState>((set) => ({
   activeTool: "select",
   selectedElementIds: {},
   draggingElement: null,
+  isPanning: false,
+  isSpaceHeld: false,
 
   setTool: (tool) => set({ activeTool: tool }),
   setCamera: (camera) => set(camera),
@@ -55,4 +61,6 @@ export const useStore = create<StoreState>((set) => ({
   setDraggingElement: (el) => set({ draggingElement: el }),
 
   setSelected: (ids) => set({ selectedElementIds: ids }),
+  setPanning: (v) => set({ isPanning: v }),
+  setSpaceHeld: (v) => set({ isSpaceHeld: v }),
 }));

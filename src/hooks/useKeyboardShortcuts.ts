@@ -2,28 +2,47 @@ import { useEffect } from "react";
 import { TOOL_SHORTCUTS } from "../constants";
 import { useStore } from "../store/useStore";
 
+function isTyping(target: EventTarget | null) {
+  const t = target as HTMLElement | null;
+  return (
+    !!t &&
+    (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)
+  );
+}
+
 export function useKeyboardShortcuts() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      // don't hijack typing in inputs or the future text editor
-      const t = e.target as HTMLElement;
-      if (
-        t.tagName === "INPUT" ||
-        t.tagName === "TEXTAREA" ||
-        t.isContentEditable
-      )
+      if (isTyping(e.target)) return;
+
+      // Space = temporary hand tool
+      if (e.code === "Space") {
+        e.preventDefault(); // stop page scroll / focused-button activation
+        if (!e.repeat) useStore.getState().setSpaceHeld(true);
         return;
+      }
 
       // Ctrl/Cmd combos (undo, redo, save) are handled elsewhere
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       const tool = TOOL_SHORTCUTS[e.key.toLowerCase()];
-      if (tool) {
-        useStore.getState().setTool(tool);
-      }
+      if (tool) useStore.getState().setTool(tool);
     };
 
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "Space") useStore.getState().setSpaceHeld(false);
+    };
+
+    // if the window loses focus while Space is down, keyup never arrives
+    const onBlur = () => useStore.getState().setSpaceHeld(false);
+
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+    };
   }, []);
 }
