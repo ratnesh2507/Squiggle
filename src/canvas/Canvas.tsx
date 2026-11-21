@@ -26,6 +26,7 @@ export function Canvas() {
         rc,
         elements: s.elements,
         draggingElement: s.draggingElement,
+        selectedElementIds: s.selectedElementIds,
         scrollX: s.scrollX,
         scrollY: s.scrollY,
         zoom: s.zoom,
@@ -75,7 +76,7 @@ export function Canvas() {
     <canvas
       ref={canvasRef}
       onPointerDown={(e) => onPointerDown(e.nativeEvent, e.currentTarget)}
-      onPointerMove={(e) => onPointerMove(e.nativeEvent)}
+      onPointerMove={(e) => onPointerMove(e.nativeEvent, e.currentTarget)}
       onPointerUp={(e) => onPointerUp(e.nativeEvent, e.currentTarget)}
       onPointerCancel={onPointerCancel}
       // stops the browser's middle-click autoscroll

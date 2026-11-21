@@ -1,7 +1,9 @@
 import { WHEEL_ZOOM_SENSITIVITY } from "../constants";
 import { newShapeElement } from "../elements/newElement";
 import { normalizeShape } from "../elements/mutateElement";
+import { cancelCameraAnimation } from "../math/animateCamera";
 import { screenToWorld, zoomAtPoint } from "../math/coords";
+import { getElementAtPosition } from "../math/hitTest";
 import { useStore } from "../store/useStore";
 import type { ShapeElement, ToolType } from "../types";
 
@@ -16,15 +18,40 @@ type Interaction =
       startClientY: number;
       startScrollX: number;
       startScrollY: number;
+    }
+  | {
+      mode: "moving";
+      startX: number; // world coords of the pointer-down
+      startY: number;
+      origins: Record<string, { x: number; y: number }>; // element positions at start
+      moved: boolean;
+      clickedId: string;
+      clickedWasSelected: boolean;
     };
 
 let interaction: Interaction = { mode: "idle" };
 
 const DRAWABLE: ToolType[] = ["rectangle", "diamond", "ellipse"];
-
 const MIN_SIZE = 3; // world units; smaller than this counts as an accidental click
+const DRAG_THRESHOLD_PX = 3; // screen pixels before a click becomes a move
+
+// "move" cursor when hovering an element with the select tool.
+// Set directly on the canvas (not via React) so hovering never re-renders anything.
+function updateHoverCursor(e: PointerEvent, canvas: HTMLElement) {
+  const s = useStore.getState();
+  if (s.activeTool !== "select" || s.isSpaceHeld) {
+    if (canvas.style.cursor) canvas.style.cursor = "";
+    return;
+  }
+  const [wx, wy] = screenToWorld(e.clientX, e.clientY, s);
+  const hit = getElementAtPosition(s.elements, [wx, wy], s.zoom);
+  const next = hit ? "move" : "";
+  if (canvas.style.cursor !== next) canvas.style.cursor = next;
+}
 
 export function onPointerDown(e: PointerEvent, canvas: HTMLElement) {
+  cancelCameraAnimation(); // user input always wins over a running glide
+
   // 0 = left, 1 = middle
   if (e.button !== 0 && e.button !== 1) return;
 
@@ -42,6 +69,7 @@ export function onPointerDown(e: PointerEvent, canvas: HTMLElement) {
       startScrollY: s.scrollY,
     };
     s.setPanning(true);
+    canvas.style.cursor = ""; // let the grabbing class take over
     canvas.setPointerCapture(e.pointerId);
     return;
   }
@@ -50,17 +78,67 @@ export function onPointerDown(e: PointerEvent, canvas: HTMLElement) {
 
   const [wx, wy] = screenToWorld(e.clientX, e.clientY, s);
 
+  // ---- drawing ----
   if (DRAWABLE.includes(s.activeTool)) {
     const el = newShapeElement(s.activeTool as ShapeElement["type"], wx, wy);
+    s.setSelected({});
     s.setDraggingElement(el);
     interaction = { mode: "drawing", startX: wx, startY: wy };
+    canvas.setPointerCapture(e.pointerId);
+    return;
+  }
+
+  // ---- select / move ----
+  if (s.activeTool === "select") {
+    const hit = getElementAtPosition(s.elements, [wx, wy], s.zoom);
+
+    if (!hit) {
+      if (!e.shiftKey) s.setSelected({});
+      return;
+    }
+
+    const alreadySelected = !!s.selectedElementIds[hit.id];
+
+    if (e.shiftKey) {
+      if (alreadySelected) {
+        // shift+click on a selected shape removes it from the selection
+        const rest = { ...s.selectedElementIds };
+        delete rest[hit.id];
+        s.setSelected(rest);
+        return;
+      }
+      s.setSelected({ ...s.selectedElementIds, [hit.id]: true });
+    } else if (!alreadySelected) {
+      s.setSelected({ [hit.id]: true });
+    }
+
+    // remember where every selected element started
+    const ids = useStore.getState().selectedElementIds;
+    const origins: Record<string, { x: number; y: number }> = {};
+    for (const el of s.elements) {
+      if (ids[el.id]) origins[el.id] = { x: el.x, y: el.y };
+    }
+
+    interaction = {
+      mode: "moving",
+      startX: wx,
+      startY: wy,
+      origins,
+      moved: false,
+      clickedId: hit.id,
+      clickedWasSelected: alreadySelected && !e.shiftKey,
+    };
     canvas.setPointerCapture(e.pointerId);
   }
 }
 
-export function onPointerMove(e: PointerEvent) {
+export function onPointerMove(e: PointerEvent, canvas: HTMLElement) {
   const current = interaction;
-  if (current.mode === "idle") return;
+
+  if (current.mode === "idle") {
+    updateHoverCursor(e, canvas);
+    return;
+  }
 
   // safety net: if no button is held, the drag is already over
   if (e.buttons === 0) {
@@ -80,11 +158,30 @@ export function onPointerMove(e: PointerEvent) {
     return;
   }
 
+  const [wx, wy] = screenToWorld(e.clientX, e.clientY, s);
+
+  if (current.mode === "moving") {
+    const dx = wx - current.startX;
+    const dy = wy - current.startY;
+
+    // dead zone so a plain click doesn't nudge the shape
+    if (!current.moved && Math.hypot(dx, dy) * s.zoom < DRAG_THRESHOLD_PX)
+      return;
+    current.moved = true;
+
+    s.setElements(
+      s.elements.map((el) => {
+        const o = current.origins[el.id];
+        return o ? { ...el, x: o.x + dx, y: o.y + dy } : el;
+      }),
+    );
+    return;
+  }
+
   // drawing
   const dragging = s.draggingElement;
   if (!dragging) return;
 
-  const [wx, wy] = screenToWorld(e.clientX, e.clientY, s);
   let width = wx - current.startX;
   let height = wy - current.startY;
 
@@ -114,6 +211,20 @@ export function onPointerUp(e: PointerEvent, canvas: HTMLElement) {
     return;
   }
 
+  if (current.mode === "moving") {
+    // plain click (no drag) on an already-selected shape inside a multi-selection
+    // narrows the selection down to just that shape
+    if (
+      !current.moved &&
+      current.clickedWasSelected &&
+      Object.keys(s.selectedElementIds).length > 1
+    ) {
+      s.setSelected({ [current.clickedId]: true });
+    }
+    updateHoverCursor(e, canvas);
+    return;
+  }
+
   // drawing
   const dragging = s.draggingElement;
   s.setDraggingElement(null);
@@ -123,6 +234,10 @@ export function onPointerUp(e: PointerEvent, canvas: HTMLElement) {
   if (el.width < MIN_SIZE && el.height < MIN_SIZE) return; // discard stray click
 
   s.addElement(el);
+  // like Excalidraw: after drawing, select the new shape and go back to the select tool.
+  // Delete these two lines if you'd rather keep the drawing tool active.
+  s.setSelected({ [el.id]: true });
+  s.setTool("select");
 }
 
 export function onPointerCancel() {
@@ -137,10 +252,11 @@ export function onPointerCancel() {
 // Plain wheel / two-finger scroll = pan.
 export function onWheel(e: WheelEvent) {
   e.preventDefault();
+  cancelCameraAnimation();
 
   const s = useStore.getState();
 
-  // Firefox edgecase - can report deltas in lines instead of pixels
+  // Firefox can report deltas in lines instead of pixels
   const unit = e.deltaMode === 1 ? 16 : 1;
   const dx = e.deltaX * unit;
   const dy = e.deltaY * unit;

@@ -21,7 +21,18 @@ export function useKeyboardShortcuts() {
         if (!e.repeat) useStore.getState().setSpaceHeld(true);
         return;
       }
+      if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        useStore.getState().deleteSelected();
+        return;
+      }
 
+      if (e.key === "Escape") {
+        const s = useStore.getState();
+        s.setSelected({});
+        s.setTool("select");
+        return;
+      }
       // Ctrl/Cmd combos (undo, redo, save) are handled elsewhere
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 

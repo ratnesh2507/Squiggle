@@ -29,6 +29,7 @@ type StoreState = {
   setElements: (elements: SketchElement[]) => void;
   setDraggingElement: (el: SketchElement | null) => void;
   setSelected: (ids: Record<string, true>) => void;
+  deleteSelected: () => void;
   setPanning: (v: boolean) => void;
   setSpaceHeld: (v: boolean) => void;
 };
@@ -61,6 +62,13 @@ export const useStore = create<StoreState>((set) => ({
   setDraggingElement: (el) => set({ draggingElement: el }),
 
   setSelected: (ids) => set({ selectedElementIds: ids }),
+  deleteSelected: () =>
+    set((s) => ({
+      elements: s.elements.map((el) =>
+        s.selectedElementIds[el.id] ? { ...el, isDeleted: true } : el,
+      ),
+      selectedElementIds: {},
+    })),
   setPanning: (v) => set({ isPanning: v }),
   setSpaceHeld: (v) => set({ isSpaceHeld: v }),
 }));

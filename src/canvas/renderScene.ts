@@ -1,12 +1,14 @@
 import type { RoughCanvas } from "roughjs/bin/canvas";
 import type { SketchElement } from "../types";
 import { renderElement } from "./renderElement";
+import { renderSelection } from "./renderSelection";
 
 type RenderArgs = {
   canvas: HTMLCanvasElement;
   rc: RoughCanvas;
   elements: SketchElement[];
   draggingElement: SketchElement | null;
+  selectedElementIds: Record<string, true>;
   scrollX: number;
   scrollY: number;
   zoom: number;
@@ -19,6 +21,7 @@ export function renderScene({
   rc,
   elements,
   draggingElement,
+  selectedElementIds,
   scrollX,
   scrollY,
   zoom,
@@ -32,8 +35,7 @@ export function renderScene({
   ctx.fillStyle = backgroundColor;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // 2. camera: world -> screen -> device pixels, in one matrix
-  //    device = (world * zoom + scroll) * dpr
+  // 2. camera: device = (world * zoom + scroll) * dpr
   ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * scrollX, dpr * scrollY);
 
   // 3. draw in world coordinates
@@ -43,4 +45,7 @@ export function renderScene({
   if (draggingElement) {
     renderElement(rc, ctx, draggingElement);
   }
+
+  // 4. selection outlines on top
+  renderSelection(ctx, elements, selectedElementIds, zoom);
 }
