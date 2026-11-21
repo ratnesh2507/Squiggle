@@ -1,10 +1,12 @@
 import { Minus, Plus } from "lucide-react";
 import { ZOOM_STEP } from "../constants";
 import { zoomAtPoint } from "../math/coords";
+import { cancelCameraAnimation } from "../math/animateCamera";
 import { useStore } from "../store/useStore";
 
 // zoom around the center of the viewport (the wheel zooms around the cursor instead)
 function zoomTo(newZoom: number) {
+  cancelCameraAnimation();
   const s = useStore.getState();
   s.setCamera(
     zoomAtPoint(s, window.innerWidth / 2, window.innerHeight / 2, newZoom),

@@ -45,3 +45,32 @@ export function isPointInBounds(
     y <= b.maxY + padding
   );
 }
+
+// Axis-aligned bounds of the element AFTER rotation (outer box of the rotated corners).
+export function getRotatedBounds(el: SketchElement): Bounds {
+  const b = getElementBounds(el);
+  if (el.angle === 0) return b;
+
+  const center = getElementCenter(el);
+  const corners: Point[] = [
+    [b.minX, b.minY],
+    [b.maxX, b.minY],
+    [b.maxX, b.maxY],
+    [b.minX, b.maxY],
+  ].map((c) => rotatePoint(c as Point, center, el.angle));
+
+  const xs = corners.map((c) => c[0]);
+  const ys = corners.map((c) => c[1]);
+  return {
+    minX: Math.min(...xs),
+    minY: Math.min(...ys),
+    maxX: Math.max(...xs),
+    maxY: Math.max(...ys),
+  };
+}
+
+export function boundsIntersect(a: Bounds, b: Bounds): boolean {
+  return (
+    a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY
+  );
+}
