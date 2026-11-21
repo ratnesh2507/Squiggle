@@ -63,12 +63,15 @@ export const useStore = create<StoreState>((set) => ({
 
   setSelected: (ids) => set({ selectedElementIds: ids }),
   deleteSelected: () =>
-    set((s) => ({
-      elements: s.elements.map((el) =>
-        s.selectedElementIds[el.id] ? { ...el, isDeleted: true } : el,
-      ),
-      selectedElementIds: {},
-    })),
+    set((s) => {
+      if (Object.keys(s.selectedElementIds).length === 0) return s; // no-op
+      return {
+        elements: s.elements.map((el) =>
+          s.selectedElementIds[el.id] ? { ...el, isDeleted: true } : el,
+        ),
+        selectedElementIds: {},
+      };
+    }),
   setPanning: (v) => set({ isPanning: v }),
   setSpaceHeld: (v) => set({ isSpaceHeld: v }),
 }));

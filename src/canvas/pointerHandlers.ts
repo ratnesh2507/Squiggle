@@ -6,6 +6,7 @@ import { screenToWorld, zoomAtPoint } from "../math/coords";
 import { getElementAtPosition } from "../math/hitTest";
 import { useStore } from "../store/useStore";
 import type { ShapeElement, ToolType } from "../types";
+import { commitHistory } from "../store/history";
 
 // Interaction state lives here, NOT in the store: it changes on every
 // pointer move and nothing in React needs to re-render because of it.
@@ -30,6 +31,9 @@ type Interaction =
     };
 
 let interaction: Interaction = { mode: "idle" };
+export function isIdle() {
+  return interaction.mode === "idle";
+}
 
 const DRAWABLE: ToolType[] = ["rectangle", "diamond", "ellipse"];
 const MIN_SIZE = 3; // world units; smaller than this counts as an accidental click
@@ -212,6 +216,7 @@ export function onPointerUp(e: PointerEvent, canvas: HTMLElement) {
   }
 
   if (current.mode === "moving") {
+    if (current.moved) commitHistory(); // one undo step per drag
     // plain click (no drag) on an already-selected shape inside a multi-selection
     // narrows the selection down to just that shape
     if (
@@ -234,6 +239,7 @@ export function onPointerUp(e: PointerEvent, canvas: HTMLElement) {
   if (el.width < MIN_SIZE && el.height < MIN_SIZE) return; // discard stray click
 
   s.addElement(el);
+  commitHistory();
   // like Excalidraw: after drawing, select the new shape and go back to the select tool.
   // Delete these two lines if you'd rather keep the drawing tool active.
   s.setSelected({ [el.id]: true });

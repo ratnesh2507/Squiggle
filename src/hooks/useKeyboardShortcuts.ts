@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { TOOL_SHORTCUTS } from "../constants";
 import { useStore } from "../store/useStore";
+import { isIdle } from "../canvas/pointerHandlers";
+import { commitHistory, redo, undo } from "../store/history";
 
 function isTyping(target: EventTarget | null) {
   const t = target as HTMLElement | null;
@@ -21,9 +23,27 @@ export function useKeyboardShortcuts() {
         if (!e.repeat) useStore.getState().setSpaceHeld(true);
         return;
       }
+      // Undo / redo: Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl/Cmd+Y
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        const key = e.key.toLowerCase();
+        if (key === "z") {
+          e.preventDefault();
+          if (!isIdle()) return; // ignore mid-drag
+          if (e.shiftKey) redo();
+          else undo();
+          return;
+        }
+        if (key === "y") {
+          e.preventDefault();
+          if (isIdle()) redo();
+          return;
+        }
+      }
+
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
         useStore.getState().deleteSelected();
+        commitHistory();
         return;
       }
 

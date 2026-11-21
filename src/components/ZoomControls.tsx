@@ -20,7 +20,7 @@ export function ZoomControls() {
     "flex h-9 w-9 items-center justify-center rounded-lg text-neutral-300 hover:bg-white/10";
 
   return (
-    <div className="fixed bottom-4 left-4 z-10 flex items-center gap-1 rounded-xl bg-neutral-800/90 p-1 shadow-lg backdrop-blur">
+    <div className="flex items-center gap-1 rounded-xl bg-neutral-800/90 p-1 shadow-lg backdrop-blur">
       <button
         className={btn}
         aria-label="Zoom out"
