@@ -2,6 +2,12 @@ import { useEffect, useRef } from "react";
 import rough from "roughjs";
 import { useStore } from "../store/useStore";
 import { renderScene } from "./renderScene";
+import {
+  onPointerCancel,
+  onPointerDown,
+  onPointerMove,
+  onPointerUp,
+} from "./pointerHandlers";
 
 export function Canvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -50,7 +56,22 @@ export function Canvas() {
     };
   }, []);
 
+  const activeTool = useStore((s) => s.activeTool);
+  const cursorClass =
+    activeTool === "select"
+      ? "cursor-default"
+      : activeTool === "hand"
+        ? "cursor-grab"
+        : "cursor-crosshair";
+
   return (
-    <canvas ref={canvasRef} className="fixed inset-0 w-full h-full block" />
+    <canvas
+      ref={canvasRef}
+      onPointerDown={(e) => onPointerDown(e.nativeEvent, e.currentTarget)}
+      onPointerMove={(e) => onPointerMove(e.nativeEvent)}
+      onPointerUp={(e) => onPointerUp(e.nativeEvent, e.currentTarget)}
+      onPointerCancel={onPointerCancel}
+      className={`fixed inset-0 block h-full w-full touch-none ${cursorClass}`}
+    />
   );
 }
