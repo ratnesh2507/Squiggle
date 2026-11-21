@@ -42,8 +42,7 @@ export const useStore = create<StoreState>((set) => ({
 
   setTool: (tool) => set({ activeTool: tool }),
   setCamera: (camera) => set(camera),
-  addElement: (el) => set((s) => ({ elements: { ...s.elements, el } })),
-
+  addElement: (el) => set((s) => ({ elements: [...s.elements, el] })),
   updateElement: (id, patch) =>
     set((s) => ({
       elements: s.elements.map((el) =>
