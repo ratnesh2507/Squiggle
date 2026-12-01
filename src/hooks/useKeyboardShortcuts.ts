@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { TOOL_SHORTCUTS } from "../constants";
 import { useStore } from "../store/useStore";
-import { isIdle } from "../canvas/pointerHandlers";
+import { cancelInteraction, isIdle } from "../canvas/pointerHandlers";
 import { commitHistory, redo, undo } from "../store/history";
 
 function isTyping(target: EventTarget | null) {
@@ -42,12 +42,17 @@ export function useKeyboardShortcuts() {
 
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
+        if (!isIdle()) return;
         useStore.getState().deleteSelected();
         commitHistory();
         return;
       }
 
       if (e.key === "Escape") {
+        if (!isIdle()) {
+          cancelInteraction();
+          return;
+        }
         const s = useStore.getState();
         s.setSelected({});
         s.setTool("select");
@@ -57,7 +62,10 @@ export function useKeyboardShortcuts() {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       const tool = TOOL_SHORTCUTS[e.key.toLowerCase()];
-      if (tool) useStore.getState().setTool(tool);
+      if (tool) {
+        if (!isIdle()) cancelInteraction();
+        useStore.getState().setTool(tool);
+      }
     };
 
     const onKeyUp = (e: KeyboardEvent) => {

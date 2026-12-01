@@ -16,6 +16,7 @@ type StoreState = {
   draggingElement: SketchElement | null; // the shape which is being drawn now
   isPanning: boolean; // a pan drag is in progress (drives the grabbing cursor)
   isSpaceHeld: boolean; // Space is down (temporary hand tool)
+  erasingIds: Record<string, true>; // elements currently faded by the eraser
 
   //actions
   setTool: (tool: ToolType) => void;
@@ -32,6 +33,9 @@ type StoreState = {
   deleteSelected: () => void;
   setPanning: (v: boolean) => void;
   setSpaceHeld: (v: boolean) => void;
+
+  setErasingIds: (ids: Record<string, true>) => void;
+  deleteByIds: (ids: Record<string, true>) => void;
 };
 
 export const useStore = create<StoreState>((set) => ({
@@ -46,6 +50,7 @@ export const useStore = create<StoreState>((set) => ({
   draggingElement: null,
   isPanning: false,
   isSpaceHeld: false,
+  erasingIds: {},
 
   setTool: (tool) => set({ activeTool: tool }),
   setCamera: (camera) => set(camera),
@@ -70,6 +75,20 @@ export const useStore = create<StoreState>((set) => ({
           s.selectedElementIds[el.id] ? { ...el, isDeleted: true } : el,
         ),
         selectedElementIds: {},
+      };
+    }),
+  setErasingIds: (ids) => set({ erasingIds: ids }),
+
+  deleteByIds: (ids) =>
+    set((s) => {
+      if (Object.keys(ids).length === 0) return s; // no-op, no history entry
+      const selected = { ...s.selectedElementIds };
+      for (const id of Object.keys(ids)) delete selected[id];
+      return {
+        elements: s.elements.map((el) =>
+          ids[el.id] ? { ...el, isDeleted: true } : el,
+        ),
+        selectedElementIds: selected,
       };
     }),
   setPanning: (v) => set({ isPanning: v }),

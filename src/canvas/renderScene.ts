@@ -14,6 +14,7 @@ type RenderArgs = {
   zoom: number;
   backgroundColor: string;
   dpr: number;
+  erasingIds: Record<string, true>;
 };
 
 export function renderScene({
@@ -27,6 +28,7 @@ export function renderScene({
   zoom,
   backgroundColor,
   dpr,
+  erasingIds,
 }: RenderArgs) {
   const ctx = canvas.getContext("2d")!;
 
@@ -40,7 +42,12 @@ export function renderScene({
 
   // 3. draw in world coordinates
   for (const el of elements) {
-    renderElement(rc, ctx, el);
+    // elements under the eraser are drawn faded as a preview
+    renderElement(
+      rc,
+      ctx,
+      erasingIds[el.id] ? { ...el, opacity: el.opacity * 0.25 } : el,
+    );
   }
   if (draggingElement) {
     renderElement(rc, ctx, draggingElement);

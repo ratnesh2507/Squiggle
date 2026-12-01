@@ -1,5 +1,6 @@
 import {
   FREEDRAW_MIN_POINT_DISTANCE,
+  HIT_THRESHOLD,
   WHEEL_ZOOM_SENSITIVITY,
 } from "../constants";
 import {
@@ -14,7 +15,7 @@ import {
 } from "../elements/mutateElement";
 import { cancelCameraAnimation } from "../math/animateCamera";
 import { screenToWorld, zoomAtPoint } from "../math/coords";
-import { getElementAtPosition } from "../math/hitTest";
+import { getElementAtPosition, hitTestElement } from "../math/hitTest";
 import { commitHistory } from "../store/history";
 import { useStore } from "../store/useStore";
 import type {
@@ -22,6 +23,7 @@ import type {
   ShapeElement,
   SketchElement,
   ToolType,
+  Point,
 } from "../types";
 
 // Interaction state lives here, NOT in the store: it changes on every
@@ -44,6 +46,12 @@ type Interaction =
       moved: boolean;
       clickedId: string;
       clickedWasSelected: boolean;
+    }
+  | {
+      mode: "erasing";
+      lastX: number; // last pointer position in world coords, for sweeping
+      lastY: number;
+      ids: Record<string, true>;
     };
 
 let interaction: Interaction = { mode: "idle" };
@@ -70,6 +78,23 @@ function updateHoverCursor(e: PointerEvent, canvas: HTMLElement) {
   const hit = getElementAtPosition(s.elements, [wx, wy], s.zoom);
   const next = hit ? "move" : "";
   if (canvas.style.cursor !== next) canvas.style.cursor = next;
+}
+
+// Add every element under `point` to `ids`. Returns true if anything new was added.
+function collectErasable(
+  ids: Record<string, true>,
+  point: Point,
+  zoom: number,
+): boolean {
+  let changed = false;
+  for (const el of useStore.getState().elements) {
+    if (ids[el.id] || el.isDeleted) continue;
+    if (hitTestElement(el, point, zoom)) {
+      ids[el.id] = true;
+      changed = true;
+    }
+  }
+  return changed;
 }
 
 export function onPointerDown(e: PointerEvent, canvas: HTMLElement) {
@@ -117,6 +142,17 @@ export function onPointerDown(e: PointerEvent, canvas: HTMLElement) {
     s.setSelected({});
     s.setDraggingElement(el);
     interaction = { mode: "drawing", startX: wx, startY: wy };
+    canvas.setPointerCapture(e.pointerId);
+    return;
+  }
+
+  // ---- eraser ----
+  if (s.activeTool === "eraser") {
+    const ids: Record<string, true> = {};
+    s.setSelected({});
+    collectErasable(ids, [wx, wy], s.zoom);
+    interaction = { mode: "erasing", lastX: wx, lastY: wy, ids };
+    s.setErasingIds({ ...ids });
     canvas.setPointerCapture(e.pointerId);
     return;
   }
@@ -210,6 +246,25 @@ export function onPointerMove(e: PointerEvent, canvas: HTMLElement) {
     );
     return;
   }
+  if (current.mode === "erasing") {
+    // test points along the whole segment so fast drags don't skip elements
+    const step = HIT_THRESHOLD / s.zoom;
+    const dist = Math.hypot(wx - current.lastX, wy - current.lastY);
+    const n = Math.max(1, Math.ceil(dist / step));
+    let changed = false;
+    for (let i = 1; i <= n; i++) {
+      const t = i / n;
+      const p: Point = [
+        current.lastX + (wx - current.lastX) * t,
+        current.lastY + (wy - current.lastY) * t,
+      ];
+      if (collectErasable(current.ids, p, s.zoom)) changed = true;
+    }
+    current.lastX = wx;
+    current.lastY = wy;
+    if (changed) s.setErasingIds({ ...current.ids });
+    return;
+  }
 
   // ---- drawing ----
   const dragging = s.draggingElement;
@@ -272,6 +327,15 @@ export function onPointerUp(e: PointerEvent, canvas: HTMLElement) {
     s.setPanning(false);
     return;
   }
+  if (current.mode === "erasing") {
+    const count = Object.keys(current.ids).length;
+    s.setErasingIds({});
+    if (count > 0) {
+      s.deleteByIds(current.ids);
+      commitHistory(); // the whole sweep is a single undo step
+    }
+    return;
+  }
 
   if (current.mode === "moving") {
     if (current.moved) commitHistory(); // one undo step per drag
@@ -317,12 +381,28 @@ export function onPointerUp(e: PointerEvent, canvas: HTMLElement) {
   s.setTool("select");
 }
 
-export function onPointerCancel() {
+// Abort whatever the pointer is doing right now, without committing anything.
+export function cancelInteraction() {
+  const current = interaction;
   interaction = { mode: "idle" };
   const s = useStore.getState();
-  s.setDraggingElement(null);
+
+  // a cancelled move goes back to where it started
+  if (current.mode === "moving" && current.moved) {
+    s.setElements(
+      s.elements.map((el) => {
+        const o = current.origins[el.id];
+        return o ? { ...el, x: o.x, y: o.y } : el;
+      }),
+    );
+  }
+
+  s.setDraggingElement(null); // drops a half-drawn shape, line or stroke
   s.setPanning(false);
+  s.setErasingIds({}); // faded elements return to normal, nothing is deleted
 }
+
+export const onPointerCancel = cancelInteraction;
 
 // Must be attached with { passive: false } so preventDefault works.
 // Ctrl/Cmd + wheel (and trackpad pinch, which browsers send as ctrl+wheel) = zoom.

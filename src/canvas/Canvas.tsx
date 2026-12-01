@@ -32,6 +32,7 @@ export function Canvas() {
         zoom: s.zoom,
         backgroundColor: s.viewBackgroundColor,
         dpr: window.devicePixelRatio || 1,
+        erasingIds: s.erasingIds,
       });
     };
 
@@ -70,7 +71,9 @@ export function Canvas() {
       ? "cursor-grab"
       : activeTool === "select"
         ? "cursor-default"
-        : "cursor-crosshair";
+        : activeTool === "eraser"
+          ? "cursor-cell"
+          : "cursor-crosshair";
 
   return (
     <canvas
