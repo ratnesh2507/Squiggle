@@ -65,9 +65,16 @@ export function hitTestElement(
         (p, i) => distanceToSegment(local, p, pts[(i + 1) % pts.length]) <= t,
       );
     }
-
+    case "line":
+    case "arrow": {
+      const pts = el.points.map(([px, py]) => [el.x + px, el.y + py] as Point);
+      for (let i = 0; i < pts.length - 1; i++) {
+        if (distanceToSegment(local, pts[i], pts[i + 1]) <= t) return true;
+      }
+      return false;
+    }
     default:
-      // line, arrow, freedraw, text: rough bounding-box fallback for now
+      // freedraw, text: rough bounding-box fallback for now
       return isPointInBounds(local, b, t);
   }
 }

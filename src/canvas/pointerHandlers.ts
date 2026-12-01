@@ -1,12 +1,17 @@
 import { WHEEL_ZOOM_SENSITIVITY } from "../constants";
-import { newShapeElement } from "../elements/newElement";
-import { normalizeShape } from "../elements/mutateElement";
+import { newLinearElement, newShapeElement } from "../elements/newElement";
+import { normalizeShape, setLinearEnd } from "../elements/mutateElement";
 import { cancelCameraAnimation } from "../math/animateCamera";
 import { screenToWorld, zoomAtPoint } from "../math/coords";
 import { getElementAtPosition } from "../math/hitTest";
-import { useStore } from "../store/useStore";
-import type { ShapeElement, ToolType } from "../types";
 import { commitHistory } from "../store/history";
+import { useStore } from "../store/useStore";
+import type {
+  LinearElement,
+  ShapeElement,
+  SketchElement,
+  ToolType,
+} from "../types";
 
 // Interaction state lives here, NOT in the store: it changes on every
 // pointer move and nothing in React needs to re-render because of it.
@@ -24,20 +29,23 @@ type Interaction =
       mode: "moving";
       startX: number; // world coords of the pointer-down
       startY: number;
-      origins: Record<string, { x: number; y: number }>; // element positions at start
+      origins: Record<string, { x: number; y: number }>; // positions at start
       moved: boolean;
       clickedId: string;
       clickedWasSelected: boolean;
     };
 
 let interaction: Interaction = { mode: "idle" };
+
 export function isIdle() {
   return interaction.mode === "idle";
 }
 
-const DRAWABLE: ToolType[] = ["rectangle", "diamond", "ellipse"];
+const SHAPE_TOOLS: ToolType[] = ["rectangle", "diamond", "ellipse"];
+const LINEAR_TOOLS: ToolType[] = ["line", "arrow"];
 const MIN_SIZE = 3; // world units; smaller than this counts as an accidental click
 const DRAG_THRESHOLD_PX = 3; // screen pixels before a click becomes a move
+const ANGLE_STEP = Math.PI / 12; // 15 degrees, for Shift-snapping lines
 
 // "move" cursor when hovering an element with the select tool.
 // Set directly on the canvas (not via React) so hovering never re-renders anything.
@@ -82,9 +90,12 @@ export function onPointerDown(e: PointerEvent, canvas: HTMLElement) {
 
   const [wx, wy] = screenToWorld(e.clientX, e.clientY, s);
 
-  // ---- drawing ----
-  if (DRAWABLE.includes(s.activeTool)) {
-    const el = newShapeElement(s.activeTool as ShapeElement["type"], wx, wy);
+  // ---- drawing (shapes, lines, arrows) ----
+  const isLinearTool = LINEAR_TOOLS.includes(s.activeTool);
+  if (SHAPE_TOOLS.includes(s.activeTool) || isLinearTool) {
+    const el = isLinearTool
+      ? newLinearElement(s.activeTool as LinearElement["type"], wx, wy)
+      : newShapeElement(s.activeTool as ShapeElement["type"], wx, wy);
     s.setSelected({});
     s.setDraggingElement(el);
     interaction = { mode: "drawing", startX: wx, startY: wy };
@@ -182,21 +193,33 @@ export function onPointerMove(e: PointerEvent, canvas: HTMLElement) {
     return;
   }
 
-  // drawing
+  // ---- drawing ----
   const dragging = s.draggingElement;
   if (!dragging) return;
 
-  let width = wx - current.startX;
-  let height = wy - current.startY;
+  let dx = wx - current.startX;
+  let dy = wy - current.startY;
 
-  // Shift = perfect square / circle
-  if (e.shiftKey) {
-    const size = Math.max(Math.abs(width), Math.abs(height));
-    width = Math.sign(width || 1) * size;
-    height = Math.sign(height || 1) * size;
+  // line / arrow: Shift snaps the angle to 15-degree steps
+  if (dragging.type === "line" || dragging.type === "arrow") {
+    if (e.shiftKey) {
+      const len = Math.hypot(dx, dy);
+      const angle = Math.round(Math.atan2(dy, dx) / ANGLE_STEP) * ANGLE_STEP;
+      dx = Math.cos(angle) * len;
+      dy = Math.sin(angle) * len;
+    }
+    s.setDraggingElement(setLinearEnd(dragging, dx, dy));
+    return;
   }
 
-  s.setDraggingElement({ ...dragging, width, height });
+  // shapes: Shift = perfect square / circle
+  if (e.shiftKey) {
+    const size = Math.max(Math.abs(dx), Math.abs(dy));
+    dx = Math.sign(dx || 1) * size;
+    dy = Math.sign(dy || 1) * size;
+  }
+
+  s.setDraggingElement({ ...dragging, width: dx, height: dy });
 }
 
 export function onPointerUp(e: PointerEvent, canvas: HTMLElement) {
@@ -217,6 +240,7 @@ export function onPointerUp(e: PointerEvent, canvas: HTMLElement) {
 
   if (current.mode === "moving") {
     if (current.moved) commitHistory(); // one undo step per drag
+
     // plain click (no drag) on an already-selected shape inside a multi-selection
     // narrows the selection down to just that shape
     if (
@@ -230,18 +254,25 @@ export function onPointerUp(e: PointerEvent, canvas: HTMLElement) {
     return;
   }
 
-  // drawing
+  // ---- drawing finished ----
   const dragging = s.draggingElement;
   s.setDraggingElement(null);
   if (!dragging) return;
 
-  const el = normalizeShape(dragging as ShapeElement);
-  if (el.width < MIN_SIZE && el.height < MIN_SIZE) return; // discard stray click
+  let el: SketchElement;
+  if (dragging.type === "line" || dragging.type === "arrow") {
+    // width/height hold the bounding-box size, so this is the line's rough length
+    if (Math.hypot(dragging.width, dragging.height) < MIN_SIZE) return; // stray click
+    el = dragging;
+  } else {
+    const shape = normalizeShape(dragging as ShapeElement);
+    if (shape.width < MIN_SIZE && shape.height < MIN_SIZE) return; // stray click
+    el = shape;
+  }
 
   s.addElement(el);
   commitHistory();
-  // like Excalidraw: after drawing, select the new shape and go back to the select tool.
-  // Delete these two lines if you'd rather keep the drawing tool active.
+  // like Excalidraw: after drawing, select the new element and go back to Select.
   s.setSelected({ [el.id]: true });
   s.setTool("select");
 }

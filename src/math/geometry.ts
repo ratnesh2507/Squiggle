@@ -6,8 +6,30 @@ export type Bounds = {
   maxX: number;
   maxY: number;
 };
-// Unrotated bounds. Handles negative width/height (drawing right-to-left or bottom-to-top).
+// Unrotated bounds. Handles negative width/height (shapes drawn right-to-left),
+// and computes bounds from `points` for line, arrow and freedraw.
 export function getElementBounds(el: SketchElement): Bounds {
+  if (el.type === "line" || el.type === "arrow" || el.type === "freedraw") {
+    if (el.points.length > 0) {
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (const [px, py] of el.points) {
+        if (px < minX) minX = px;
+        if (py < minY) minY = py;
+        if (px > maxX) maxX = px;
+        if (py > maxY) maxY = py;
+      }
+      return {
+        minX: el.x + minX,
+        minY: el.y + minY,
+        maxX: el.x + maxX,
+        maxY: el.y + maxY,
+      };
+    }
+  }
+
   const x2 = el.x + el.width;
   const y2 = el.y + el.height;
   return {
@@ -18,8 +40,10 @@ export function getElementBounds(el: SketchElement): Bounds {
   };
 }
 
+// Center of the element's bounds (rotation pivot)
 export function getElementCenter(el: SketchElement): Point {
-  return [el.x + el.width / 2, el.y + el.height / 2];
+  const b = getElementBounds(el);
+  return [(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2];
 }
 
 // Rotate a point around a center by `angle` radians

@@ -1,4 +1,4 @@
-import type { ShapeElement, SketchElement } from "../types";
+import type { LinearElement, ShapeElement, SketchElement } from "../types";
 
 export const SHAPE_TYPES = ["rectangle", "ellipse", "diamond"] as const;
 
@@ -16,5 +16,22 @@ export function normalizeShape(el: ShapeElement): ShapeElement {
     y: el.height < 0 ? el.y + el.height : el.y,
     width: Math.abs(el.width),
     height: Math.abs(el.height),
+  };
+}
+
+// Set the end point of a two-point line/arrow (dx, dy relative to its start)
+export function setLinearEnd(
+  el: LinearElement,
+  dx: number,
+  dy: number,
+): LinearElement {
+  return {
+    ...el,
+    points: [
+      [0, 0],
+      [dx, dy],
+    ],
+    width: Math.abs(dx),
+    height: Math.abs(dy),
   };
 }

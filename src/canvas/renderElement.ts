@@ -1,7 +1,7 @@
 import type { RoughCanvas } from "roughjs/bin/canvas";
 import type { Options } from "roughjs/bin/core";
 import { getElementBounds } from "../math/geometry";
-import type { SketchElement } from "../types";
+import type { Point, SketchElement } from "../types";
 
 export function renderElement(
   rc: RoughCanvas,
@@ -10,7 +10,7 @@ export function renderElement(
 ) {
   if (el.isDeleted) return;
 
-  //normalization: width/height can be negative while dragging
+  // normalize: width/height can be negative while dragging
   const b = getElementBounds(el);
   const w = b.maxX - b.minX;
   const h = b.maxY - b.minY;
@@ -19,12 +19,15 @@ export function renderElement(
   const cx = b.minX + w / 2;
   const cy = b.minY + h / 2;
 
-  const options: Options = {
+  // lines and arrows never have a fill
+  const strokeOptions: Options = {
     seed: el.seed,
     stroke: el.strokeColor,
     strokeWidth: el.strokeWidth,
     roughness: el.roughness,
   };
+
+  const options: Options = { ...strokeOptions };
   if (el.backgroundColor !== "transparent") {
     options.fill = el.backgroundColor;
     options.fillStyle = "hachure";
@@ -42,9 +45,11 @@ export function renderElement(
     case "rectangle":
       rc.rectangle(b.minX, b.minY, w, h, options);
       break;
+
     case "ellipse":
       rc.ellipse(cx, cy, w, h, options);
       break;
+
     case "diamond":
       rc.polygon(
         [
@@ -56,8 +61,42 @@ export function renderElement(
         options,
       );
       break;
+
+    case "line":
+    case "arrow": {
+      const pts = el.points.map(([px, py]) => [el.x + px, el.y + py] as Point);
+      if (pts.length < 2) break;
+
+      if (pts.length === 2) {
+        rc.line(pts[0][0], pts[0][1], pts[1][0], pts[1][1], strokeOptions);
+      } else {
+        rc.linearPath(pts, strokeOptions);
+      }
+
+      if (el.type === "arrow") {
+        const [x1, y1] = pts[pts.length - 2];
+        const [x2, y2] = pts[pts.length - 1];
+        const len = Math.hypot(x2 - x1, y2 - y1);
+        if (len > 0) {
+          const headLen = Math.min(16 + el.strokeWidth * 2, len * 0.6);
+          const spread = Math.PI / 7; // about 25 degrees
+          const angle = Math.atan2(y2 - y1, x2 - x1);
+          for (const side of [-1, 1]) {
+            rc.line(
+              x2,
+              y2,
+              x2 - headLen * Math.cos(angle + side * spread),
+              y2 - headLen * Math.sin(angle + side * spread),
+              strokeOptions,
+            );
+          }
+        }
+      }
+      break;
+    }
+
     default:
-      // line, arrow, freedraw, text: added later
+      // freedraw, text: added later
       break;
   }
 
