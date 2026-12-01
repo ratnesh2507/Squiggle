@@ -34,3 +34,6 @@ export const TOOL_SHORTCUTS: Record<string, ToolType> = {
 };
 
 export const WHEEL_ZOOM_SENSITIVITY = 0.002; // zoom factor = exp(-deltaY * this)
+
+export const FREEDRAW_SIZE_FACTOR = 4; // perfect-freehand size = strokeWidth * this
+export const FREEDRAW_MIN_POINT_DISTANCE = 1.5; // screen pixels between recorded points

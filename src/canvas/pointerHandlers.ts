@@ -1,6 +1,17 @@
-import { WHEEL_ZOOM_SENSITIVITY } from "../constants";
-import { newLinearElement, newShapeElement } from "../elements/newElement";
-import { normalizeShape, setLinearEnd } from "../elements/mutateElement";
+import {
+  FREEDRAW_MIN_POINT_DISTANCE,
+  WHEEL_ZOOM_SENSITIVITY,
+} from "../constants";
+import {
+  newFreeDrawElement,
+  newLinearElement,
+  newShapeElement,
+} from "../elements/newElement";
+import {
+  finalizeFreeDraw,
+  normalizeShape,
+  setLinearEnd,
+} from "../elements/mutateElement";
 import { cancelCameraAnimation } from "../math/animateCamera";
 import { screenToWorld, zoomAtPoint } from "../math/coords";
 import { getElementAtPosition } from "../math/hitTest";
@@ -91,11 +102,18 @@ export function onPointerDown(e: PointerEvent, canvas: HTMLElement) {
   const [wx, wy] = screenToWorld(e.clientX, e.clientY, s);
 
   // ---- drawing (shapes, lines, arrows) ----
-  const isLinearTool = LINEAR_TOOLS.includes(s.activeTool);
-  if (SHAPE_TOOLS.includes(s.activeTool) || isLinearTool) {
-    const el = isLinearTool
-      ? newLinearElement(s.activeTool as LinearElement["type"], wx, wy)
-      : newShapeElement(s.activeTool as ShapeElement["type"], wx, wy);
+  const tool = s.activeTool;
+  if (
+    SHAPE_TOOLS.includes(tool) ||
+    LINEAR_TOOLS.includes(tool) ||
+    tool === "freedraw"
+  ) {
+    const el: SketchElement =
+      tool === "freedraw"
+        ? newFreeDrawElement(wx, wy)
+        : LINEAR_TOOLS.includes(tool)
+          ? newLinearElement(tool as LinearElement["type"], wx, wy)
+          : newShapeElement(tool as ShapeElement["type"], wx, wy);
     s.setSelected({});
     s.setDraggingElement(el);
     interaction = { mode: "drawing", startX: wx, startY: wy };
@@ -196,6 +214,23 @@ export function onPointerMove(e: PointerEvent, canvas: HTMLElement) {
   // ---- drawing ----
   const dragging = s.draggingElement;
   if (!dragging) return;
+  // pencil: append a point, skipping ones too close to the last
+  if (dragging.type === "freedraw") {
+    const px = wx - dragging.x;
+    const py = wy - dragging.y;
+    const last = dragging.points[dragging.points.length - 1];
+    if (
+      Math.hypot(px - last[0], py - last[1]) <
+      FREEDRAW_MIN_POINT_DISTANCE / s.zoom
+    ) {
+      return;
+    }
+    s.setDraggingElement({
+      ...dragging,
+      points: [...dragging.points, [px, py]],
+    });
+    return;
+  }
 
   let dx = wx - current.startX;
   let dy = wy - current.startY;
@@ -258,7 +293,12 @@ export function onPointerUp(e: PointerEvent, canvas: HTMLElement) {
   const dragging = s.draggingElement;
   s.setDraggingElement(null);
   if (!dragging) return;
-
+  // pencil: normalize, add, and stay on the pencil tool for the next stroke
+  if (dragging.type === "freedraw") {
+    s.addElement(finalizeFreeDraw(dragging));
+    commitHistory();
+    return;
+  }
   let el: SketchElement;
   if (dragging.type === "line" || dragging.type === "arrow") {
     // width/height hold the bounding-box size, so this is the line's rough length

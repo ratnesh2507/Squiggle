@@ -2,6 +2,7 @@ import type { RoughCanvas } from "roughjs/bin/canvas";
 import type { Options } from "roughjs/bin/core";
 import { getElementBounds } from "../math/geometry";
 import type { Point, SketchElement } from "../types";
+import { getFreeDrawPath } from "../elements/freedraw";
 
 export function renderElement(
   rc: RoughCanvas,
@@ -14,7 +15,7 @@ export function renderElement(
   const b = getElementBounds(el);
   const w = b.maxX - b.minX;
   const h = b.maxY - b.minY;
-  if (w < 1 && h < 1) return; // nothing to draw yet
+  if (el.type !== "freedraw" && w < 1 && h < 1) return; // nothing to draw yet
 
   const cx = b.minX + w / 2;
   const cy = b.minY + h / 2;
@@ -94,7 +95,14 @@ export function renderElement(
       }
       break;
     }
-
+    case "freedraw": {
+      const path = getFreeDrawPath(el);
+      if (!path) break;
+      ctx.translate(el.x, el.y); // path is in local coordinates
+      ctx.fillStyle = el.strokeColor;
+      ctx.fill(path);
+      break;
+    }
     default:
       // freedraw, text: added later
       break;

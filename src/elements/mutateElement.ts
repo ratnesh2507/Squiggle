@@ -1,4 +1,10 @@
-import type { LinearElement, ShapeElement, SketchElement } from "../types";
+import type {
+  FreeDrawElement,
+  LinearElement,
+  Point,
+  ShapeElement,
+  SketchElement,
+} from "../types";
 
 export const SHAPE_TYPES = ["rectangle", "ellipse", "diamond"] as const;
 
@@ -33,5 +39,28 @@ export function setLinearEnd(
     ],
     width: Math.abs(dx),
     height: Math.abs(dy),
+  };
+}
+
+// After drawing: make x/y the top-left of the stroke's bounds and shift the
+// points to match, so width/height are meaningful and resize works later.
+export function finalizeFreeDraw(el: FreeDrawElement): FreeDrawElement {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const [px, py] of el.points) {
+    if (px < minX) minX = px;
+    if (py < minY) minY = py;
+    if (px > maxX) maxX = px;
+    if (py > maxY) maxY = py;
+  }
+  return {
+    ...el,
+    x: el.x + minX,
+    y: el.y + minY,
+    width: maxX - minX,
+    height: maxY - minY,
+    points: el.points.map(([px, py]) => [px - minX, py - minY] as Point),
   };
 }

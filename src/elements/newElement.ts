@@ -1,5 +1,11 @@
 import { DEFAULT_STYLE } from "../constants";
-import type { ElementStyle, LinearElement, ShapeElement } from "../types";
+import type {
+  ElementStyle,
+  FreeDrawElement,
+  LinearElement,
+  ShapeElement,
+} from "../types";
+
 import { newId, newSeed } from "../utils/id";
 
 export function newShapeElement(
@@ -43,5 +49,25 @@ export function newLinearElement(
       [0, 0],
       [0, 0],
     ],
+  };
+}
+
+export function newFreeDrawElement(
+  x: number,
+  y: number,
+  style: ElementStyle = DEFAULT_STYLE,
+): FreeDrawElement {
+  return {
+    ...style,
+    id: newId(),
+    type: "freedraw",
+    x,
+    y,
+    width: 0,
+    height: 0,
+    angle: 0,
+    seed: newSeed(),
+    isDeleted: false,
+    points: [[0, 0]],
   };
 }

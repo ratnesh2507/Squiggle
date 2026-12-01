@@ -1,4 +1,4 @@
-import { HIT_THRESHOLD } from "../constants";
+import { FREEDRAW_SIZE_FACTOR, HIT_THRESHOLD } from "../constants";
 import type { Point, SketchElement } from "../types";
 import {
   distanceToSegment,
@@ -70,6 +70,27 @@ export function hitTestElement(
       const pts = el.points.map(([px, py]) => [el.x + px, el.y + py] as Point);
       for (let i = 0; i < pts.length - 1; i++) {
         if (distanceToSegment(local, pts[i], pts[i + 1]) <= t) return true;
+      }
+      return false;
+    }
+    case "freedraw": {
+      const reach = t + (el.strokeWidth * FREEDRAW_SIZE_FACTOR) / 2;
+      // cheap reject first: hover tests run on every mouse move
+      if (!isPointInBounds(local, b, reach)) return false;
+
+      const { x, y, points } = el;
+      if (points.length === 1) {
+        return (
+          Math.hypot(
+            local[0] - (x + points[0][0]),
+            local[1] - (y + points[0][1]),
+          ) <= reach
+        );
+      }
+      for (let i = 0; i < points.length - 1; i++) {
+        const a: Point = [x + points[i][0], y + points[i][1]];
+        const c: Point = [x + points[i + 1][0], y + points[i + 1][1]];
+        if (distanceToSegment(local, a, c) <= reach) return true;
       }
       return false;
     }
