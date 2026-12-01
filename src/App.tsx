@@ -4,6 +4,7 @@ import { Toolbar } from "./components/Toolbar";
 import { UndoRedoButtons } from "./components/UndoRedoButtons";
 import { ZoomControls } from "./components/ZoomControls";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
+import { TextEditor } from "./components/TextEditor";
 
 export default function App() {
   useKeyboardShortcuts();
@@ -17,6 +18,7 @@ export default function App() {
         <UndoRedoButtons />
       </div>
       <ScrollBackButton />
+      <TextEditor />
     </>
   );
 }

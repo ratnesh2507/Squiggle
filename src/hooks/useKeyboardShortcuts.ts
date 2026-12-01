@@ -3,6 +3,7 @@ import { TOOL_SHORTCUTS } from "../constants";
 import { useStore } from "../store/useStore";
 import { cancelInteraction, isIdle } from "../canvas/pointerHandlers";
 import { commitHistory, redo, undo } from "../store/history";
+import { startTextEditing } from "../store/textEditing";
 
 function isTyping(target: EventTarget | null) {
   const t = target as HTMLElement | null;
@@ -58,6 +59,20 @@ export function useKeyboardShortcuts() {
         s.setTool("select");
         return;
       }
+      // Enter on a single selected text = edit it
+      if (e.key === "Enter" && isIdle()) {
+        const s = useStore.getState();
+        const ids = Object.keys(s.selectedElementIds);
+        if (ids.length === 1) {
+          const el = s.elements.find((x) => x.id === ids[0]);
+          if (el && el.type === "text" && !el.isDeleted) {
+            e.preventDefault();
+            startTextEditing(el, false);
+          }
+        }
+        return;
+      }
+
       // Ctrl/Cmd combos (undo, redo, save) are handled elsewhere
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 

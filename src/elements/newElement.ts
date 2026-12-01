@@ -1,9 +1,15 @@
-import { DEFAULT_STYLE } from "../constants";
+import {
+  DEFAULT_FONT_SIZE,
+  DEFAULT_STYLE,
+  FONT_FAMILY,
+  TEXT_LINE_HEIGHT,
+} from "../constants";
 import type {
   ElementStyle,
   FreeDrawElement,
   LinearElement,
   ShapeElement,
+  TextElement,
 } from "../types";
 
 import { newId, newSeed } from "../utils/id";
@@ -69,5 +75,27 @@ export function newFreeDrawElement(
     seed: newSeed(),
     isDeleted: false,
     points: [[0, 0]],
+  };
+}
+
+export function newTextElement(
+  x: number,
+  y: number,
+  style: ElementStyle = DEFAULT_STYLE,
+): TextElement {
+  return {
+    ...style,
+    id: newId(),
+    type: "text",
+    x,
+    y,
+    width: 0,
+    height: DEFAULT_FONT_SIZE * TEXT_LINE_HEIGHT,
+    angle: 0,
+    seed: newSeed(),
+    isDeleted: false,
+    text: "",
+    fontSize: DEFAULT_FONT_SIZE,
+    fontFamily: FONT_FAMILY,
   };
 }

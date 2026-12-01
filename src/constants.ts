@@ -37,3 +37,8 @@ export const WHEEL_ZOOM_SENSITIVITY = 0.002; // zoom factor = exp(-deltaY * this
 
 export const FREEDRAW_SIZE_FACTOR = 4; // perfect-freehand size = strokeWidth * this
 export const FREEDRAW_MIN_POINT_DISTANCE = 1.5; // screen pixels between recorded points
+
+export const FONT_NAME = "Caveat";
+export const FONT_FAMILY = `"${FONT_NAME}", "Comic Sans MS", cursive`;
+export const DEFAULT_FONT_SIZE = 28;
+export const TEXT_LINE_HEIGHT = 1.25; // unitless multiplier of fontSize

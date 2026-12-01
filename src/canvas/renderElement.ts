@@ -3,6 +3,7 @@ import type { Options } from "roughjs/bin/core";
 import { getElementBounds } from "../math/geometry";
 import type { Point, SketchElement } from "../types";
 import { getFreeDrawPath } from "../elements/freedraw";
+import { TEXT_LINE_HEIGHT } from "../constants";
 
 export function renderElement(
   rc: RoughCanvas,
@@ -101,6 +102,17 @@ export function renderElement(
       ctx.translate(el.x, el.y); // path is in local coordinates
       ctx.fillStyle = el.strokeColor;
       ctx.fill(path);
+      break;
+    }
+    case "text": {
+      ctx.font = `${el.fontSize}px ${el.fontFamily}`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = el.strokeColor;
+      const lineHeight = el.fontSize * TEXT_LINE_HEIGHT;
+      el.text.split("\n").forEach((line, i) => {
+        ctx.fillText(line, el.x, el.y + i * lineHeight + lineHeight / 2);
+      });
       break;
     }
     default:

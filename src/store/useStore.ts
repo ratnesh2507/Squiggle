@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { DEFAULT_BACKGROUND } from "../constants";
-import type { SketchElement, ToolType } from "../types";
+import type { SketchElement, TextElement, ToolType } from "../types";
 
 type StoreState = {
   //persistent => saved and shared
@@ -17,6 +17,7 @@ type StoreState = {
   isPanning: boolean; // a pan drag is in progress (drives the grabbing cursor)
   isSpaceHeld: boolean; // Space is down (temporary hand tool)
   erasingIds: Record<string, true>; // elements currently faded by the eraser
+  editingText: { element: TextElement; isNew: boolean; text: string } | null;
 
   //actions
   setTool: (tool: ToolType) => void;
@@ -33,9 +34,9 @@ type StoreState = {
   deleteSelected: () => void;
   setPanning: (v: boolean) => void;
   setSpaceHeld: (v: boolean) => void;
-
   setErasingIds: (ids: Record<string, true>) => void;
   deleteByIds: (ids: Record<string, true>) => void;
+  setEditingText: (v: StoreState["editingText"]) => void;
 };
 
 export const useStore = create<StoreState>((set) => ({
@@ -51,6 +52,7 @@ export const useStore = create<StoreState>((set) => ({
   isPanning: false,
   isSpaceHeld: false,
   erasingIds: {},
+  editingText: null,
 
   setTool: (tool) => set({ activeTool: tool }),
   setCamera: (camera) => set(camera),
@@ -93,4 +95,5 @@ export const useStore = create<StoreState>((set) => ({
     }),
   setPanning: (v) => set({ isPanning: v }),
   setSpaceHeld: (v) => set({ isSpaceHeld: v }),
+  setEditingText: (v) => set({ editingText: v }),
 }));

@@ -8,7 +8,9 @@ import {
   onPointerMove,
   onPointerUp,
   onWheel,
+  onDoubleClick,
 } from "./pointerHandlers";
+import { FONT_NAME } from "../constants";
 
 export function Canvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -33,6 +35,10 @@ export function Canvas() {
         backgroundColor: s.viewBackgroundColor,
         dpr: window.devicePixelRatio || 1,
         erasingIds: s.erasingIds,
+        hiddenElementId:
+          s.editingText && !s.editingText.isNew
+            ? s.editingText.element.id
+            : null,
       });
     };
 
@@ -53,6 +59,8 @@ export function Canvas() {
     // React's onWheel is passive, so preventDefault wouldn't stop browser zoom/scroll.
     canvas.addEventListener("wheel", onWheel, { passive: false });
     const unsubscribe = useStore.subscribe(schedule);
+    // canvas text drawn before the font arrives would use the fallback font
+    document.fonts.load(`20px ${FONT_NAME}`).then(schedule);
 
     return () => {
       window.removeEventListener("resize", resize);
@@ -73,7 +81,9 @@ export function Canvas() {
         ? "cursor-default"
         : activeTool === "eraser"
           ? "cursor-cell"
-          : "cursor-crosshair";
+          : activeTool === "text"
+            ? "cursor-text"
+            : "cursor-crosshair";
 
   return (
     <canvas
@@ -84,8 +94,13 @@ export function Canvas() {
       onPointerCancel={onPointerCancel}
       // stops the browser's middle-click autoscroll
       onMouseDown={(e) => {
-        if (e.button === 1) e.preventDefault();
+        // stops middle-click autoscroll, and stops the browser stealing focus
+        // from the text editor that pointerdown just opened
+        if (e.button === 1 || useStore.getState().activeTool === "text") {
+          e.preventDefault();
+        }
       }}
+      onDoubleClick={(e) => onDoubleClick(e.nativeEvent)}
       className={`fixed inset-0 block h-full w-full touch-none ${cursorClass}`}
     />
   );

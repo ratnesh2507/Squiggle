@@ -2,11 +2,14 @@ import {
   FREEDRAW_MIN_POINT_DISTANCE,
   HIT_THRESHOLD,
   WHEEL_ZOOM_SENSITIVITY,
+  DEFAULT_FONT_SIZE,
+  TEXT_LINE_HEIGHT,
 } from "../constants";
 import {
   newFreeDrawElement,
   newLinearElement,
   newShapeElement,
+  newTextElement,
 } from "../elements/newElement";
 import {
   finalizeFreeDraw,
@@ -18,6 +21,7 @@ import { screenToWorld, zoomAtPoint } from "../math/coords";
 import { getElementAtPosition, hitTestElement } from "../math/hitTest";
 import { commitHistory } from "../store/history";
 import { useStore } from "../store/useStore";
+import { commitTextEditing, startTextEditing } from "../store/textEditing";
 import type {
   LinearElement,
   ShapeElement,
@@ -99,6 +103,11 @@ function collectErasable(
 
 export function onPointerDown(e: PointerEvent, canvas: HTMLElement) {
   cancelCameraAnimation(); // user input always wins over a running glide
+  // a click while a text editor is open only commits it
+  if (useStore.getState().editingText) {
+    commitTextEditing();
+    return;
+  }
 
   // 0 = left, 1 = middle
   if (e.button !== 0 && e.button !== 1) return;
@@ -154,6 +163,19 @@ export function onPointerDown(e: PointerEvent, canvas: HTMLElement) {
     interaction = { mode: "erasing", lastX: wx, lastY: wy, ids };
     s.setErasingIds({ ...ids });
     canvas.setPointerCapture(e.pointerId);
+    return;
+  }
+
+  // ---- text ----
+  if (s.activeTool === "text") {
+    const hit = getElementAtPosition(s.elements, [wx, wy], s.zoom);
+    if (hit && hit.type === "text") {
+      startTextEditing(hit, false);
+    } else {
+      // center the first line vertically on the click
+      const y = wy - (DEFAULT_FONT_SIZE * TEXT_LINE_HEIGHT) / 2;
+      startTextEditing(newTextElement(wx, y), true);
+    }
     return;
   }
 
@@ -431,4 +453,12 @@ export function onWheel(e: WheelEvent) {
     scrollX: s.scrollX - (horizontal ? dy : dx),
     scrollY: s.scrollY - (horizontal ? 0 : dy),
   });
+}
+
+export function onDoubleClick(e: MouseEvent) {
+  const s = useStore.getState();
+  if (s.activeTool !== "select" || s.editingText) return;
+  const [wx, wy] = screenToWorld(e.clientX, e.clientY, s);
+  const hit = getElementAtPosition(s.elements, [wx, wy], s.zoom);
+  if (hit && hit.type === "text") startTextEditing(hit, false);
 }

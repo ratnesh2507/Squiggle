@@ -15,6 +15,7 @@ type RenderArgs = {
   backgroundColor: string;
   dpr: number;
   erasingIds: Record<string, true>;
+  hiddenElementId: string | null;
 };
 
 export function renderScene({
@@ -29,6 +30,7 @@ export function renderScene({
   backgroundColor,
   dpr,
   erasingIds,
+  hiddenElementId,
 }: RenderArgs) {
   const ctx = canvas.getContext("2d")!;
 
@@ -41,8 +43,12 @@ export function renderScene({
   ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * scrollX, dpr * scrollY);
 
   // 3. draw in world coordinates
-  for (const el of elements) {
-    // elements under the eraser are drawn faded as a preview
+  // the text being edited is drawn by the <textarea>, not the canvas
+  const visible = hiddenElementId
+    ? elements.filter((el) => el.id !== hiddenElementId)
+    : elements;
+
+  for (const el of visible) {
     renderElement(
       rc,
       ctx,
@@ -53,6 +59,5 @@ export function renderScene({
     renderElement(rc, ctx, draggingElement);
   }
 
-  // 4. selection outlines on top
-  renderSelection(ctx, elements, selectedElementIds, zoom);
+  renderSelection(ctx, visible, selectedElementIds, zoom);
 }
