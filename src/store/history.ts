@@ -28,8 +28,9 @@ export function commitHistory() {
   });
 }
 
-export function resetHistory() {
-  useHistory.setState({ past: [], present: [], future: [] });
+// Start fresh from the given elements (for loading a saved or shared board)
+export function resetHistory(elements: SketchElement[]) {
+  useHistory.setState({ past: [], present: elements, future: [] });
 }
 
 function applyElements(elements: SketchElement[]) {
