@@ -5,14 +5,18 @@ import { UndoRedoButtons } from "./components/UndoRedoButtons";
 import { ZoomControls } from "./components/ZoomControls";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { TextEditor } from "./components/TextEditor";
+import { MainMenu } from "./components/MainMenu";
+import { useAutosave } from "./hooks/useAutosave";
 
 export default function App() {
   useKeyboardShortcuts();
+  useAutosave();
 
   return (
     <>
       <Canvas />
       <Toolbar />
+      <MainMenu />
       <div className="fixed bottom-4 left-4 z-10 flex items-center gap-2">
         <ZoomControls />
         <UndoRedoButtons />

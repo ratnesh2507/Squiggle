@@ -4,6 +4,8 @@ import { useStore } from "../store/useStore";
 import { cancelInteraction, isIdle } from "../canvas/pointerHandlers";
 import { commitHistory, redo, undo } from "../store/history";
 import { startTextEditing } from "../store/textEditing";
+import { saveToDisk } from "../export/exportJson";
+import { openFromDisk } from "../export/importJson";
 
 function isTyping(target: EventTarget | null) {
   const t = target as HTMLElement | null;
@@ -37,6 +39,16 @@ export function useKeyboardShortcuts() {
         if (key === "y") {
           e.preventDefault();
           if (isIdle()) redo();
+          return;
+        }
+        if (key === "s") {
+          e.preventDefault(); // stop the browser's own "Save page" dialog
+          if (isIdle()) saveToDisk();
+          return;
+        }
+        if (key === "o") {
+          e.preventDefault();
+          if (isIdle()) openFromDisk();
           return;
         }
       }
