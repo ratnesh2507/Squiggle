@@ -1,8 +1,9 @@
-import { Download, FolderOpen, Menu, Trash2 } from "lucide-react";
+import { Download, FolderOpen, Menu, Trash2, ImageDown } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { openFromDisk } from "../export/importJson";
 import { saveToDisk } from "../export/exportJson";
 import { clearCanvas } from "../store/scene";
+import { exportPng } from "../export/exportPng";
 
 export function MainMenu() {
   const [open, setOpen] = useState(false);
@@ -59,6 +60,12 @@ export function MainMenu() {
         <div className="absolute left-0 top-12 w-60 rounded-xl bg-neutral-800 p-1 shadow-xl">
           {item(<FolderOpen size={16} />, "Open", "Ctrl+O", openFromDisk)}
           {item(<Download size={16} />, "Save to disk", "Ctrl+S", saveToDisk)}
+          {item(
+            <ImageDown size={16} />,
+            "Export as image",
+            "",
+            () => void exportPng(),
+          )}
           <div className="my-1 h-px bg-white/10" />
           {item(<Trash2 size={16} />, "Clear canvas", "", clearCanvas)}
         </div>

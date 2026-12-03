@@ -5,6 +5,7 @@ import {
   getRotatedBounds,
 } from "./geometry";
 import type { Bounds } from "./geometry";
+import { clampZoom } from "./coords";
 
 // The visible area expressed in WORLD coordinates
 export function getViewportBounds(
@@ -55,5 +56,39 @@ export function getCameraCenteredOn(
     zoom: camera.zoom,
     scrollX: width / 2 - cx * camera.zoom,
     scrollY: height / 2 - cy * camera.zoom,
+  };
+}
+
+// Camera that fits all live content in view (never zooms in past 100%)
+export function getCameraToFit(
+  elements: SketchElement[],
+  width: number,
+  height: number,
+  padding = 90,
+): Camera | null {
+  const live = elements.filter((el) => !el.isDeleted);
+  if (live.length === 0) return null;
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const el of live) {
+    const b = getRotatedBounds(el);
+    minX = Math.min(minX, b.minX);
+    minY = Math.min(minY, b.minY);
+    maxX = Math.max(maxX, b.maxX);
+    maxY = Math.max(maxY, b.maxY);
+  }
+
+  const w = Math.max(maxX - minX, 1);
+  const h = Math.max(maxY - minY, 1);
+  const zoom = clampZoom(
+    Math.min(1, (width - padding * 2) / w, (height - padding * 2) / h),
+  );
+  return {
+    zoom,
+    scrollX: width / 2 - ((minX + maxX) / 2) * zoom,
+    scrollY: height / 2 - ((minY + maxY) / 2) * zoom,
   };
 }

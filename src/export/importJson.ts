@@ -1,5 +1,5 @@
 import { SceneError, validateScene } from "../share/validateScene";
-import { applyScene, hasContent } from "../store/scene";
+import { requestLoad } from "../share/sharedLink";
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
@@ -23,16 +23,7 @@ export function openFromDisk() {
       }
       const scene = validateScene(data);
 
-      // placeholder
-      if (
-        hasContent() &&
-        !window.confirm(
-          "Opening this file will replace your current board. Continue?",
-        )
-      ) {
-        return;
-      }
-      applyScene(scene);
+      requestLoad(scene, "file");
     } catch (e) {
       window.alert(
         e instanceof SceneError ? e.message : "Couldn't open that file.",

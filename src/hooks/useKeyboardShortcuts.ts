@@ -6,6 +6,7 @@ import { commitHistory, redo, undo } from "../store/history";
 import { startTextEditing } from "../store/textEditing";
 import { saveToDisk } from "../export/exportJson";
 import { openFromDisk } from "../export/importJson";
+import { isModalOpen } from "../store/ui";
 
 function isTyping(target: EventTarget | null) {
   const t = target as HTMLElement | null;
@@ -19,6 +20,7 @@ export function useKeyboardShortcuts() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTyping(e.target)) return;
+      if (isModalOpen()) return; // dialogs own the keyboard while they're open
 
       // Space = temporary hand tool
       if (e.code === "Space") {
