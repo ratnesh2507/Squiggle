@@ -238,6 +238,7 @@ export function onPointerDown(e: PointerEvent, canvas: HTMLElement) {
   const [wx, wy] = screenToWorld(e.clientX, e.clientY, s);
 
   // ---- drawing (shapes, lines, arrows) ----
+  const style = s.currentStyle;
   const tool = s.activeTool;
   if (
     SHAPE_TOOLS.includes(tool) ||
@@ -246,10 +247,11 @@ export function onPointerDown(e: PointerEvent, canvas: HTMLElement) {
   ) {
     const el: SketchElement =
       tool === "freedraw"
-        ? newFreeDrawElement(wx, wy)
+        ? newFreeDrawElement(wx, wy, style)
         : LINEAR_TOOLS.includes(tool)
-          ? newLinearElement(tool as LinearElement["type"], wx, wy)
-          : newShapeElement(tool as ShapeElement["type"], wx, wy);
+          ? newLinearElement(tool as LinearElement["type"], wx, wy, style)
+          : newShapeElement(tool as ShapeElement["type"], wx, wy, style);
+
     s.setSelected({});
     s.setDraggingElement(el);
     interaction = { mode: "drawing", startX: wx, startY: wy };
@@ -272,7 +274,7 @@ export function onPointerDown(e: PointerEvent, canvas: HTMLElement) {
   if (s.activeTool === "text") {
     const hit = getElementAtPosition(s.elements, [wx, wy], s.zoom);
     if (hit && hit.type === "text") {
-      startTextEditing(hit, false);
+      startTextEditing(newTextElement(wx, wy, s.currentStyle), true);
     } else {
       // center the first line vertically on the click
       const y = wy - (DEFAULT_FONT_SIZE * TEXT_LINE_HEIGHT) / 2;
