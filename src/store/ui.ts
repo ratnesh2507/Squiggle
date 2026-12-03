@@ -8,6 +8,8 @@ type UIState = {
   linkError: string | null;
   shareOpen: boolean;
   toast: string | null;
+  paletteOpen: boolean;
+  setPaletteOpen: (v: boolean) => void;
   setIncoming: (v: UIState["incoming"]) => void;
   setLinkError: (v: string | null) => void;
   setShareOpen: (v: boolean) => void;
@@ -18,6 +20,8 @@ export const useUI = create<UIState>((set) => ({
   linkError: null,
   shareOpen: false,
   toast: null,
+  paletteOpen: false,
+  setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
   setIncoming: (incoming) => set({ incoming }),
   setLinkError: (linkError) => set({ linkError }),
   setShareOpen: (shareOpen) => set({ shareOpen }),
@@ -33,5 +37,7 @@ export function showToast(message: string, ms = 3500) {
 
 export function isModalOpen() {
   const s = useUI.getState();
-  return s.incoming !== null || s.linkError !== null || s.shareOpen;
+  return (
+    s.incoming !== null || s.linkError !== null || s.shareOpen || s.paletteOpen
+  );
 }

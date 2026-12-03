@@ -1,6 +1,11 @@
 import { create } from "zustand";
-import { DEFAULT_BACKGROUND } from "../constants";
-import type { SketchElement, TextElement, ToolType } from "../types";
+import { DEFAULT_BACKGROUND, DEFAULT_STYLE } from "../constants";
+import type {
+  ElementStyle,
+  SketchElement,
+  TextElement,
+  ToolType,
+} from "../types";
 
 type StoreState = {
   //persistent => saved and shared
@@ -9,6 +14,8 @@ type StoreState = {
   scrollY: number;
   zoom: number;
   viewBackgroundColor: string;
+  currentStyle: ElementStyle; // style for the next element drawn
+  setCurrentStyle: (patch: Partial<ElementStyle>) => void;
 
   // never saved
   activeTool: ToolType;
@@ -45,6 +52,9 @@ export const useStore = create<StoreState>((set) => ({
   scrollY: 0,
   zoom: 1,
   viewBackgroundColor: DEFAULT_BACKGROUND,
+  currentStyle: DEFAULT_STYLE,
+  setCurrentStyle: (patch) =>
+    set((s) => ({ currentStyle: { ...s.currentStyle, ...patch } })),
 
   activeTool: "select",
   selectedElementIds: {},

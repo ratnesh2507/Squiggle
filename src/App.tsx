@@ -10,6 +10,11 @@ import { useAutosave } from "./hooks/useAutosave";
 import { LoadFromLinkDialog } from "./components/LoadFromLinkDialog";
 import { ShareButton } from "./components/ShareButton";
 import { Toast } from "./components/Toast";
+import {
+  CommandPalette,
+  CommandPaletteButton,
+} from "./components/CommandPalette";
+import { StylePanel } from "./components/StylePanel";
 
 export default function App() {
   useKeyboardShortcuts();
@@ -21,6 +26,9 @@ export default function App() {
       <Toolbar />
       <MainMenu />
       <ShareButton />
+      <StylePanel />
+      <CommandPaletteButton />
+      <CommandPalette />
       <Toast />
       <LoadFromLinkDialog />
       <div className="fixed bottom-4 left-4 z-10 flex items-center gap-2">
