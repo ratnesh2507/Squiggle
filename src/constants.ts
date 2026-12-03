@@ -42,3 +42,8 @@ export const FONT_NAME = "Caveat";
 export const FONT_FAMILY = `"${FONT_NAME}", "Comic Sans MS", cursive`;
 export const DEFAULT_FONT_SIZE = 28;
 export const TEXT_LINE_HEIGHT = 1.25; // unitless multiplier of fontSize
+
+export const SELECTION_PAD = 6; // screen px between element and its selection box
+export const ROTATE_HANDLE_OFFSET = 24; // screen px above the box
+export const MIN_ELEMENT_SIZE = 4; // world units
+export const ROTATION_STEP = Math.PI / 12; // Shift snaps rotation to 15 degrees

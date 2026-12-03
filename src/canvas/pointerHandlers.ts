@@ -22,6 +22,22 @@ import { getElementAtPosition, hitTestElement } from "../math/hitTest";
 import { commitHistory } from "../store/history";
 import { useStore } from "../store/useStore";
 import { commitTextEditing, startTextEditing } from "../store/textEditing";
+import {
+  getElementBounds,
+  getElementCenter,
+  rotatePoint,
+} from "../math/geometry";
+import {
+  cursorForHandle,
+  getHandleAt,
+  type HandleId,
+  type ResizeHandle,
+} from "../math/handles";
+import {
+  getRotatedAngle,
+  moveLinearPoint,
+  resizeElement,
+} from "../math/transform";
 import type {
   LinearElement,
   ShapeElement,
@@ -56,6 +72,26 @@ type Interaction =
       lastX: number; // last pointer position in world coords, for sweeping
       lastY: number;
       ids: Record<string, true>;
+    }
+  | {
+      mode: "resizing";
+      startEl: SketchElement;
+      handle: ResizeHandle;
+      grabOffset: Point;
+      moved: boolean;
+    }
+  | {
+      mode: "rotating";
+      startEl: SketchElement;
+      center: Point;
+      startPointer: Point;
+      moved: boolean;
+    }
+  | {
+      mode: "editingPoint";
+      startEl: LinearElement;
+      index: 0 | 1;
+      moved: boolean;
     };
 
 let interaction: Interaction = { mode: "idle" };
@@ -72,6 +108,65 @@ const ANGLE_STEP = Math.PI / 12; // 15 degrees, for Shift-snapping lines
 
 // "move" cursor when hovering an element with the select tool.
 // Set directly on the canvas (not via React) so hovering never re-renders anything.
+function getSingleSelected(): SketchElement | null {
+  const s = useStore.getState();
+  const ids = Object.keys(s.selectedElementIds);
+  if (ids.length !== 1) return null;
+  return s.elements.find((el) => el.id === ids[0] && !el.isDeleted) ?? null;
+}
+
+function replaceElement(next: SketchElement) {
+  const s = useStore.getState();
+  s.setElements(s.elements.map((el) => (el.id === next.id ? next : el)));
+}
+
+function beginHandleDrag(
+  el: SketchElement,
+  handle: HandleId,
+  p: Point,
+  canvas: HTMLElement,
+  e: PointerEvent,
+) {
+  if (handle === "rotate") {
+    interaction = {
+      mode: "rotating",
+      startEl: el,
+      center: getElementCenter(el),
+      startPointer: p,
+      moved: false,
+    };
+    canvas.style.cursor = "grabbing";
+  } else if (handle === "start" || handle === "end") {
+    interaction = {
+      mode: "editingPoint",
+      startEl: el as LinearElement,
+      index: handle === "start" ? 0 : 1,
+      moved: false,
+    };
+    canvas.style.cursor = "crosshair";
+  } else {
+    const b = getElementBounds(el);
+    const q =
+      el.angle === 0 ? p : rotatePoint(p, getElementCenter(el), -el.angle);
+    // where the handle's true edge is, versus where the pointer grabbed it (the padding)
+    const ideal: Point = [
+      handle.includes("w") ? b.minX : handle.includes("e") ? b.maxX : q[0],
+      handle.includes("n") ? b.minY : handle.includes("s") ? b.maxY : q[1],
+    ];
+    interaction = {
+      mode: "resizing",
+      startEl: el,
+      handle,
+      grabOffset: [q[0] - ideal[0], q[1] - ideal[1]],
+      moved: false,
+    };
+    canvas.style.cursor = cursorForHandle(handle, el.angle);
+  }
+  canvas.setPointerCapture(e.pointerId);
+}
+
+// Hover feedback with the select tool: resize/rotate cursors on handles, "move" on elements.
+// Set directly on the canvas (not via React) so hovering never re-renders anything.
 function updateHoverCursor(e: PointerEvent, canvas: HTMLElement) {
   const s = useStore.getState();
   if (s.activeTool !== "select" || s.isSpaceHeld) {
@@ -79,8 +174,15 @@ function updateHoverCursor(e: PointerEvent, canvas: HTMLElement) {
     return;
   }
   const [wx, wy] = screenToWorld(e.clientX, e.clientY, s);
-  const hit = getElementAtPosition(s.elements, [wx, wy], s.zoom);
-  const next = hit ? "move" : "";
+
+  let next = "";
+  const sel = getSingleSelected();
+  const handle = sel ? getHandleAt(sel, [wx, wy], s.zoom) : null;
+  if (sel && handle) {
+    next = cursorForHandle(handle, sel.angle);
+  } else if (getElementAtPosition(s.elements, [wx, wy], s.zoom)) {
+    next = "move";
+  }
   if (canvas.style.cursor !== next) canvas.style.cursor = next;
 }
 
@@ -181,6 +283,14 @@ export function onPointerDown(e: PointerEvent, canvas: HTMLElement) {
 
   // ---- select / move ----
   if (s.activeTool === "select") {
+    const sel = getSingleSelected();
+    if (sel) {
+      const handle = getHandleAt(sel, [wx, wy], s.zoom);
+      if (handle) {
+        beginHandleDrag(sel, handle, [wx, wy], canvas, e);
+        return;
+      }
+    }
     const hit = getElementAtPosition(s.elements, [wx, wy], s.zoom);
 
     if (!hit) {
@@ -250,6 +360,47 @@ export function onPointerMove(e: PointerEvent, canvas: HTMLElement) {
   }
 
   const [wx, wy] = screenToWorld(e.clientX, e.clientY, s);
+
+  if (current.mode === "resizing") {
+    replaceElement(
+      resizeElement(
+        current.startEl,
+        current.handle,
+        [wx, wy],
+        current.grabOffset,
+        e.shiftKey,
+      ),
+    );
+    current.moved = true;
+    return;
+  }
+
+  if (current.mode === "rotating") {
+    const angle = getRotatedAngle(
+      current.startEl.angle,
+      current.center,
+      current.startPointer,
+      [wx, wy],
+      e.shiftKey,
+    );
+    replaceElement({ ...current.startEl, angle });
+    current.moved = true;
+    return;
+  }
+
+  if (current.mode === "editingPoint") {
+    const next = moveLinearPoint(
+      current.startEl,
+      current.index,
+      [wx, wy],
+      e.shiftKey,
+    );
+    if (next) {
+      replaceElement(next);
+      current.moved = true;
+    }
+    return;
+  }
 
   if (current.mode === "moving") {
     const dx = wx - current.startX;
@@ -358,6 +509,15 @@ export function onPointerUp(e: PointerEvent, canvas: HTMLElement) {
     }
     return;
   }
+  if (
+    current.mode === "resizing" ||
+    current.mode === "rotating" ||
+    current.mode === "editingPoint"
+  ) {
+    if (current.moved) commitHistory(); // one undo step per drag
+    updateHoverCursor(e, canvas);
+    return;
+  }
 
   if (current.mode === "moving") {
     if (current.moved) commitHistory(); // one undo step per drag
@@ -418,7 +578,19 @@ export function cancelInteraction() {
       }),
     );
   }
-
+  if (
+    (current.mode === "resizing" ||
+      current.mode === "rotating" ||
+      current.mode === "editingPoint") &&
+    current.moved
+  ) {
+    const s2 = useStore.getState();
+    s2.setElements(
+      s2.elements.map((el) =>
+        el.id === current.startEl.id ? current.startEl : el,
+      ),
+    );
+  }
   s.setDraggingElement(null); // drops a half-drawn shape, line or stroke
   s.setPanning(false);
   s.setErasingIds({}); // faded elements return to normal, nothing is deleted

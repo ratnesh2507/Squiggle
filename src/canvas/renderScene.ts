@@ -16,6 +16,7 @@ type RenderArgs = {
   dpr: number;
   erasingIds: Record<string, true>;
   hiddenElementId: string | null;
+  showHandles: boolean;
 };
 
 export function renderScene({
@@ -31,6 +32,7 @@ export function renderScene({
   dpr,
   erasingIds,
   hiddenElementId,
+  showHandles,
 }: RenderArgs) {
   const ctx = canvas.getContext("2d")!;
 
@@ -59,5 +61,5 @@ export function renderScene({
     renderElement(rc, ctx, draggingElement);
   }
 
-  renderSelection(ctx, visible, selectedElementIds, zoom);
+  renderSelection(ctx, visible, selectedElementIds, zoom, showHandles);
 }

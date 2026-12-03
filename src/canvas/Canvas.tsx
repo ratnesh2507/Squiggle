@@ -39,6 +39,7 @@ export function Canvas() {
           s.editingText && !s.editingText.isNew
             ? s.editingText.element.id
             : null,
+        showHandles: s.activeTool === "select" && !s.editingText,
       });
     };
 
