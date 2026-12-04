@@ -33,6 +33,23 @@ function isTyping(target: EventTarget | null) {
   return false;
 }
 
+// A button, link or similar that was reached with the keyboard keeps Space and
+// Enter for itself. (:focus-visible excludes buttons that were merely clicked,
+// so Space still pans after you pick a tool with the mouse.)
+function keyboardFocusedControl(target: EventTarget | null) {
+  const t = target as HTMLElement | null;
+  if (!t || typeof t.closest !== "function") return false;
+  const control = t.closest(
+    'button, a[href], summary, select, [role="button"], input[type="button"], input[type="checkbox"], input[type="radio"]',
+  );
+  if (!control) return false;
+  try {
+    return control.matches(":focus-visible");
+  } catch {
+    return false;
+  }
+}
+
 export function useKeyboardShortcuts() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -41,7 +58,8 @@ export function useKeyboardShortcuts() {
 
       // Space = temporary hand tool
       if (e.code === "Space") {
-        e.preventDefault(); // stop page scroll / focused-button activation
+        if (keyboardFocusedControl(e.target)) return; // let it press the button
+        e.preventDefault(); // stop page scroll
         if (!e.repeat) useStore.getState().setSpaceHeld(true);
         return;
       }
@@ -113,6 +131,7 @@ export function useKeyboardShortcuts() {
 
       // Enter on a single selected text = edit it
       if (e.key === "Enter") {
+        if (keyboardFocusedControl(e.target)) return;
         if (isIdle() && getSelectedText()) {
           e.preventDefault();
           editSelectedText();

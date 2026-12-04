@@ -63,6 +63,8 @@ export function TextEditor() {
         color: element.strokeColor,
         caretColor: element.strokeColor,
         transform: `rotate(${element.angle}rad)`,
+        // pivot where the canvas pivots: the center of the committed text box
+        transformOrigin: `${(element.width * zoom) / 2}px ${(element.height * zoom) / 2}px`,
         zIndex: 20,
         margin: 0,
         padding: 0,

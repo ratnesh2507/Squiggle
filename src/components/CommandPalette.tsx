@@ -2,10 +2,10 @@ import { Keyboard } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getCommands, type Command } from "../commands/commands";
 import { useUI } from "../store/ui";
+import { isMac } from "../utils/platform";
 
-const MAC = /Mac|iPhone|iPad/i.test(navigator.platform);
 const MAC_KEYS: Record<string, string> = { Ctrl: "⌘", Alt: "⌥", Shift: "⇧" };
-const showKey = (k: string) => (MAC ? (MAC_KEYS[k] ?? k) : k);
+const showKey = (k: string) => (isMac ? (MAC_KEYS[k] ?? k) : k);
 
 const close = () => useUI.getState().setPaletteOpen(false);
 

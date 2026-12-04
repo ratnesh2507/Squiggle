@@ -3,6 +3,7 @@ import {
   HIT_THRESHOLD,
   WHEEL_ZOOM_SENSITIVITY,
   DEFAULT_FONT_SIZE,
+  ROTATION_STEP,
   TEXT_LINE_HEIGHT,
 } from "../constants";
 import {
@@ -11,13 +12,15 @@ import {
   newShapeElement,
   newTextElement,
 } from "../elements/newElement";
+import { decimatePoints } from "../elements/freedraw";
 import {
   finalizeFreeDraw,
   normalizeShape,
   setLinearEnd,
 } from "../elements/mutateElement";
-import { cancelCameraAnimation } from "../math/animateCamera";
+import { cancelCameraAnimation } from "../store/animateCamera";
 import { screenToWorld, zoomAtPoint } from "../math/coords";
+import { pinchCamera } from "../math/gesture";
 import { getElementAtPosition, hitTestElement } from "../math/hitTest";
 import { commitHistory } from "../store/history";
 import { useStore } from "../store/useStore";
@@ -37,8 +40,9 @@ import {
   getRotatedAngle,
   moveLinearPoint,
   resizeElement,
-} from "../math/transform";
+} from "../elements/transform";
 import type {
+  Camera,
   LinearElement,
   ShapeElement,
   SketchElement,
@@ -76,9 +80,20 @@ type Interaction =
   | {
       mode: "resizing";
       startEl: SketchElement;
+      // what is actually resized while dragging: a lighter copy of long pencil
+      // strokes (same bounds), so every frame stays cheap. Same as startEl otherwise.
+      previewEl: SketchElement;
       handle: ResizeHandle;
       grabOffset: Point;
+      last: { pointer: Point; shift: boolean } | null;
       moved: boolean;
+    }
+  | {
+      mode: "gesture"; // two fingers: pinch to zoom and pan
+      ids: [number, number];
+      start: Camera;
+      a0: Point;
+      b0: Point;
     }
   | {
       mode: "rotating";
@@ -96,6 +111,10 @@ type Interaction =
 
 let interaction: Interaction = { mode: "idle" };
 
+// Fingers currently on the screen (touch only), in screen pixels.
+const touches = new Map<number, Point>();
+const PREVIEW_MAX_POINTS = 300; // long pencil strokes are resized as this many points
+
 export function isIdle() {
   return interaction.mode === "idle";
 }
@@ -104,10 +123,7 @@ const SHAPE_TOOLS: ToolType[] = ["rectangle", "diamond", "ellipse"];
 const LINEAR_TOOLS: ToolType[] = ["line", "arrow"];
 const MIN_SIZE = 3; // world units; smaller than this counts as an accidental click
 const DRAG_THRESHOLD_PX = 3; // screen pixels before a click becomes a move
-const ANGLE_STEP = Math.PI / 12; // 15 degrees, for Shift-snapping lines
 
-// "move" cursor when hovering an element with the select tool.
-// Set directly on the canvas (not via React) so hovering never re-renders anything.
 function getSingleSelected(): SketchElement | null {
   const s = useStore.getState();
   const ids = Object.keys(s.selectedElementIds);
@@ -156,8 +172,13 @@ function beginHandleDrag(
     interaction = {
       mode: "resizing",
       startEl: el,
+      previewEl:
+        el.type === "freedraw" && el.points.length > PREVIEW_MAX_POINTS
+          ? { ...el, points: decimatePoints(el.points, PREVIEW_MAX_POINTS) }
+          : el,
       handle,
       grabOffset: [q[0] - ideal[0], q[1] - ideal[1]],
+      last: null,
       moved: false,
     };
     canvas.style.cursor = cursorForHandle(handle, el.angle);
@@ -203,8 +224,32 @@ function collectErasable(
   return changed;
 }
 
+// Two fingers down: drop whatever the first one started and switch to pinch/pan.
+function beginGesture() {
+  const [first, second] = [...touches.entries()];
+  cancelInteraction();
+  const s = useStore.getState();
+  interaction = {
+    mode: "gesture",
+    ids: [first[0], second[0]],
+    start: { scrollX: s.scrollX, scrollY: s.scrollY, zoom: s.zoom },
+    a0: first[1],
+    b0: second[1],
+  };
+}
+
 export function onPointerDown(e: PointerEvent, canvas: HTMLElement) {
   cancelCameraAnimation(); // user input always wins over a running glide
+
+  if (e.pointerType === "touch") {
+    if (e.isPrimary) touches.clear(); // forget fingers whose "up" we never saw
+    touches.set(e.pointerId, [e.clientX, e.clientY]);
+    if (touches.size > 2) return; // a third finger does nothing
+    if (touches.size === 2) {
+      beginGesture();
+      return;
+    }
+  }
   // a click while a text editor is open only commits it
   if (useStore.getState().editingText) {
     commitTextEditing();
@@ -274,11 +319,11 @@ export function onPointerDown(e: PointerEvent, canvas: HTMLElement) {
   if (s.activeTool === "text") {
     const hit = getElementAtPosition(s.elements, [wx, wy], s.zoom);
     if (hit && hit.type === "text") {
-      startTextEditing(newTextElement(wx, wy, s.currentStyle), true);
+      startTextEditing(hit, false); // clicking existing text edits it
     } else {
       // center the first line vertically on the click
       const y = wy - (DEFAULT_FONT_SIZE * TEXT_LINE_HEIGHT) / 2;
-      startTextEditing(newTextElement(wx, y), true);
+      startTextEditing(newTextElement(wx, y, s.currentStyle), true);
     }
     return;
   }
@@ -336,7 +381,22 @@ export function onPointerDown(e: PointerEvent, canvas: HTMLElement) {
 }
 
 export function onPointerMove(e: PointerEvent, canvas: HTMLElement) {
+  if (e.pointerType === "touch" && touches.has(e.pointerId)) {
+    touches.set(e.pointerId, [e.clientX, e.clientY]);
+  }
+
   const current = interaction;
+
+  if (current.mode === "gesture") {
+    const a = touches.get(current.ids[0]);
+    const b = touches.get(current.ids[1]);
+    if (a && b) {
+      useStore
+        .getState()
+        .setCamera(pinchCamera(current.start, current.a0, current.b0, a, b));
+    }
+    return;
+  }
 
   if (current.mode === "idle") {
     updateHoverCursor(e, canvas);
@@ -345,7 +405,7 @@ export function onPointerMove(e: PointerEvent, canvas: HTMLElement) {
 
   // safety net: if no button is held, the drag is already over
   if (e.buttons === 0) {
-    onPointerCancel();
+    cancelInteraction();
     return;
   }
 
@@ -364,9 +424,10 @@ export function onPointerMove(e: PointerEvent, canvas: HTMLElement) {
   const [wx, wy] = screenToWorld(e.clientX, e.clientY, s);
 
   if (current.mode === "resizing") {
+    current.last = { pointer: [wx, wy], shift: e.shiftKey };
     replaceElement(
       resizeElement(
-        current.startEl,
+        current.previewEl,
         current.handle,
         [wx, wy],
         current.grabOffset,
@@ -446,19 +507,30 @@ export function onPointerMove(e: PointerEvent, canvas: HTMLElement) {
   if (!dragging) return;
   // pencil: append a point, skipping ones too close to the last
   if (dragging.type === "freedraw") {
-    const px = wx - dragging.x;
-    const py = wy - dragging.y;
-    const last = dragging.points[dragging.points.length - 1];
-    if (
-      Math.hypot(px - last[0], py - last[1]) <
-      FREEDRAW_MIN_POINT_DISTANCE / s.zoom
-    ) {
-      return;
+    // the browser batches pointer moves between frames; the coalesced events
+    // are the individual samples, which makes fast strokes much smoother
+    const samples = e.getCoalescedEvents?.() ?? [];
+    const events = samples.length > 0 ? samples : [e];
+
+    let points = dragging.points;
+    let last = points[points.length - 1];
+    let added = false;
+    for (const ev of events) {
+      const [sx, sy] = screenToWorld(ev.clientX, ev.clientY, s);
+      const px = sx - dragging.x;
+      const py = sy - dragging.y;
+      if (
+        Math.hypot(px - last[0], py - last[1]) <
+        FREEDRAW_MIN_POINT_DISTANCE / s.zoom
+      ) {
+        continue;
+      }
+      if (!added) points = [...points];
+      added = true;
+      last = [px, py];
+      points.push(last);
     }
-    s.setDraggingElement({
-      ...dragging,
-      points: [...dragging.points, [px, py]],
-    });
+    if (added) s.setDraggingElement({ ...dragging, points });
     return;
   }
 
@@ -469,7 +541,8 @@ export function onPointerMove(e: PointerEvent, canvas: HTMLElement) {
   if (dragging.type === "line" || dragging.type === "arrow") {
     if (e.shiftKey) {
       const len = Math.hypot(dx, dy);
-      const angle = Math.round(Math.atan2(dy, dx) / ANGLE_STEP) * ANGLE_STEP;
+      const angle =
+        Math.round(Math.atan2(dy, dx) / ROTATION_STEP) * ROTATION_STEP;
       dx = Math.cos(angle) * len;
       dy = Math.sin(angle) * len;
     }
@@ -488,8 +561,16 @@ export function onPointerMove(e: PointerEvent, canvas: HTMLElement) {
 }
 
 export function onPointerUp(e: PointerEvent, canvas: HTMLElement) {
+  if (e.pointerType === "touch") touches.delete(e.pointerId);
+
   const current = interaction;
   if (current.mode === "idle") return;
+
+  if (current.mode === "gesture") {
+    // the gesture ends when either of its two fingers lifts
+    if (current.ids.includes(e.pointerId)) interaction = { mode: "idle" };
+    return;
+  }
 
   const s = useStore.getState();
   interaction = { mode: "idle" };
@@ -516,6 +597,20 @@ export function onPointerUp(e: PointerEvent, canvas: HTMLElement) {
     current.mode === "rotating" ||
     current.mode === "editingPoint"
   ) {
+    if (current.mode === "resizing" && current.last) {
+      // the drag used a light preview of long strokes; finish with the exact one
+      if (current.previewEl !== current.startEl) {
+        replaceElement(
+          resizeElement(
+            current.startEl,
+            current.handle,
+            current.last.pointer,
+            current.grabOffset,
+            current.last.shift,
+          ),
+        );
+      }
+    }
     if (current.moved) commitHistory(); // one undo step per drag
     updateHoverCursor(e, canvas);
     return;
@@ -598,7 +693,17 @@ export function cancelInteraction() {
   s.setErasingIds({}); // faded elements return to normal, nothing is deleted
 }
 
-export const onPointerCancel = cancelInteraction;
+export function onPointerCancel(e: PointerEvent) {
+  if (e.pointerType === "touch") touches.delete(e.pointerId);
+  // a cancelled third finger must not end the pinch of the other two
+  if (
+    interaction.mode === "gesture" &&
+    !interaction.ids.includes(e.pointerId)
+  ) {
+    return;
+  }
+  cancelInteraction();
+}
 
 // Must be attached with { passive: false } so preventDefault works.
 // Ctrl/Cmd + wheel (and trackpad pinch, which browsers send as ctrl+wheel) = zoom.

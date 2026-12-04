@@ -22,6 +22,15 @@ export function Canvas() {
 
     const draw = () => {
       frame = 0;
+      try {
+        paint();
+      } catch (e) {
+        // never let one failed frame stop the next one from being scheduled
+        console.error("Drawing failed", e);
+      }
+    };
+
+    const paint = () => {
       const s = useStore.getState();
       renderScene({
         canvas,
@@ -57,14 +66,37 @@ export function Canvas() {
 
     resize();
     window.addEventListener("resize", resize);
+
+    // Moving the window to a screen with another pixel ratio doesn't fire "resize".
+    // A resolution media query only matches one ratio, so re-arm it after each change.
+    let dprQuery: MediaQueryList | null = null;
+    const watchPixelRatio = () => {
+      dprQuery?.removeEventListener("change", onPixelRatioChange);
+      dprQuery = window.matchMedia?.(
+        `(resolution: ${window.devicePixelRatio || 1}dppx)`,
+      );
+      dprQuery?.addEventListener("change", onPixelRatioChange);
+    };
+    const onPixelRatioChange = () => {
+      resize();
+      watchPixelRatio();
+    };
+    watchPixelRatio();
+
     // React's onWheel is passive, so preventDefault wouldn't stop browser zoom/scroll.
     canvas.addEventListener("wheel", onWheel, { passive: false });
     const unsubscribe = useStore.subscribe(schedule);
     // canvas text drawn before the font arrives would use the fallback font
-    document.fonts.load(`20px ${FONT_NAME}`).then(schedule);
+    document.fonts
+      .load(`20px ${FONT_NAME}`)
+      .then(schedule)
+      .catch(() => {
+        /* keep the fallback font; nothing to redraw */
+      });
 
     return () => {
       window.removeEventListener("resize", resize);
+      dprQuery?.removeEventListener("change", onPixelRatioChange);
       canvas.removeEventListener("wheel", onWheel);
       unsubscribe();
       if (frame) cancelAnimationFrame(frame);
@@ -74,6 +106,12 @@ export function Canvas() {
   const activeTool = useStore((s) => s.activeTool);
   const isPanning = useStore((s) => s.isPanning);
   const isSpaceHeld = useStore((s) => s.isSpaceHeld);
+
+  // Hover cursors are set inline by the pointer handlers and would beat the CSS
+  // class, so clear them when the tool changes (e.g. via the keyboard).
+  useEffect(() => {
+    if (canvasRef.current) canvasRef.current.style.cursor = "";
+  }, [activeTool, isSpaceHeld]);
   const cursorClass = isPanning
     ? "cursor-grabbing"
     : activeTool === "hand" || isSpaceHeld
@@ -92,8 +130,7 @@ export function Canvas() {
       onPointerDown={(e) => onPointerDown(e.nativeEvent, e.currentTarget)}
       onPointerMove={(e) => onPointerMove(e.nativeEvent, e.currentTarget)}
       onPointerUp={(e) => onPointerUp(e.nativeEvent, e.currentTarget)}
-      onPointerCancel={onPointerCancel}
-      // stops the browser's middle-click autoscroll
+      onPointerCancel={(e) => onPointerCancel(e.nativeEvent)}
       onMouseDown={(e) => {
         // stops middle-click autoscroll, and stops the browser stealing focus
         // from the text editor that pointerdown just opened

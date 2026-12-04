@@ -1,6 +1,6 @@
 import getStroke from "perfect-freehand";
 import { FREEDRAW_SIZE_FACTOR } from "../constants";
-import type { FreeDrawElement } from "../types";
+import type { FreeDrawElement, Point } from "../types";
 
 // Elements are immutable, so a given `points` array never changes.
 // Keying on it means moving a stroke (new element, same points) reuses the path.
@@ -40,4 +40,29 @@ export function getFreeDrawPath(el: FreeDrawElement): Path2D | null {
 
   cache.set(el.points, { size, path });
   return path;
+}
+
+// A lighter copy of a point list for live previews (e.g. while resizing a long
+// stroke). Always keeps the first and last points and the four extremes, so
+// the bounds are identical to the original, and spreads the rest evenly.
+export function decimatePoints(points: Point[], max: number): Point[] {
+  if (points.length <= max) return points;
+
+  const keep = new Set<number>([0, points.length - 1]);
+  let iMinX = 0;
+  let iMaxX = 0;
+  let iMinY = 0;
+  let iMaxY = 0;
+  for (let i = 1; i < points.length; i++) {
+    if (points[i][0] < points[iMinX][0]) iMinX = i;
+    if (points[i][0] > points[iMaxX][0]) iMaxX = i;
+    if (points[i][1] < points[iMinY][1]) iMinY = i;
+    if (points[i][1] > points[iMaxY][1]) iMaxY = i;
+  }
+  keep.add(iMinX).add(iMaxX).add(iMinY).add(iMaxY);
+
+  const stride = Math.ceil(points.length / Math.max(1, max - keep.size));
+  for (let i = 0; i < points.length; i += stride) keep.add(i);
+
+  return [...keep].sort((a, b) => a - b).map((i) => points[i]);
 }

@@ -7,6 +7,7 @@ import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { TextEditor } from "./components/TextEditor";
 import { MainMenu } from "./components/MainMenu";
 import { useAutosave } from "./hooks/useAutosave";
+import { useWheelGuard } from "./hooks/useWheelGuard";
 import { LoadFromLinkDialog } from "./components/LoadFromLinkDialog";
 import { ShareButton } from "./components/ShareButton";
 import { Toast } from "./components/Toast";
@@ -19,6 +20,7 @@ import { StylePanel } from "./components/StylePanel";
 export default function App() {
   useKeyboardShortcuts();
   useAutosave();
+  useWheelGuard();
 
   return (
     <>

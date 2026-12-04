@@ -3,7 +3,7 @@ import { TOOL_SHORTCUTS, ZOOM_STEP } from "../constants";
 import { saveToDisk } from "../export/exportJson";
 import { exportPng } from "../export/exportPng";
 import { openFromDisk } from "../export/importJson";
-import { animateCameraTo, cancelCameraAnimation } from "../math/animateCamera";
+import { animateCameraTo, cancelCameraAnimation } from "../store/animateCamera";
 import { zoomAtPoint } from "../math/coords";
 import {
   getCameraCenteredOn,
@@ -92,7 +92,7 @@ export function zoomToFit() {
   animateCameraTo(camera);
 }
 
-export function scrollToContent() {
+function scrollToContent() {
   const s = useStore.getState();
   const last = getLastVisibleElement(s.elements);
   if (!last) {
@@ -109,7 +109,7 @@ export function scrollToContent() {
   );
 }
 
-export function openShare() {
+function openShare() {
   if (!hasContent()) {
     showToast("Draw something first, then share it");
     return;

@@ -12,10 +12,11 @@ import type { Point, Scene, SketchElement } from "../types";
 // Errors with messages that are safe to show to the user
 export class SceneError extends Error {}
 
-const MAX_ELEMENTS = 20_000;
-const MAX_POINTS = 20_000;
+const MAX_ELEMENTS = 10_000;
+const MAX_POINTS = 10_000; // per element
+const MAX_TOTAL_POINTS = 200_000; // across the whole board
 const MAX_TEXT_LENGTH = 10_000;
-const MAX_COORD = 1e7;
+const MAX_COORD = 1e6;
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj =>
@@ -28,10 +29,23 @@ function num(v: unknown, min = -MAX_COORD, max = MAX_COORD): number | null {
     : null;
 }
 
-// "#e3e3e3", "transparent", "rgb(1, 2, 3)" ... but nothing that could carry CSS tricks
-const COLOR_RE = /^[#\w(),.%\s-]{1,64}$/;
+// Accepted: "transparent", named colors, hex (#rgb, #rgba, #rrggbb, #rrggbbaa),
+// and rgb()/rgba()/hsl()/hsla() with plain numbers. Nothing else (no url(), var(), calc()...).
+const NUM = String.raw`-?\d+(?:\.\d+)?%?`;
+const COLOR_RE = new RegExp(
+  [
+    "^(?:",
+    "[a-zA-Z]{3,20}", // transparent, red, rebeccapurple ...
+    "|#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})",
+    `|(?:rgb|hsl)a?\\(\\s*${NUM}(?:\\s*,\\s*${NUM}){2,3}\\s*\\)`,
+    ")$",
+  ].join(""),
+);
+export function isSafeColor(v: unknown): v is string {
+  return typeof v === "string" && v.length <= 64 && COLOR_RE.test(v);
+}
 function color(v: unknown): string | null {
-  return typeof v === "string" && COLOR_RE.test(v) ? v : null;
+  return isSafeColor(v) ? v : null;
 }
 
 function parsePoints(v: unknown, minCount: number): Point[] | null {
@@ -134,11 +148,18 @@ export function validateScene(raw: unknown): Scene {
   const seen = new Set<string>();
   const elements: SketchElement[] = [];
   let invalid = 0;
+  let totalPoints = 0;
 
   for (const r of raw.elements) {
     if (isObj(r) && r.isDeleted === true) continue; // deleted on purpose, not "invalid"
     const el = parseElement(r);
     if (el && !seen.has(el.id)) {
+      if ("points" in el) {
+        totalPoints += el.points.length;
+        if (totalPoints > MAX_TOTAL_POINTS) {
+          throw new SceneError("This board is too large to open.");
+        }
+      }
       seen.add(el.id);
       elements.push(el);
     } else {

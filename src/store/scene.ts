@@ -1,6 +1,7 @@
 import { SCENE_VERSION } from "../constants";
-import { cancelCameraAnimation } from "../math/animateCamera";
-import type { Scene } from "../types";
+import { cancelCameraAnimation } from "./animateCamera";
+import { measureText } from "../elements/text";
+import type { Scene, SketchElement } from "../types";
 import { commitHistory, resetHistory } from "./history";
 import { useStore } from "./useStore";
 
@@ -17,6 +18,25 @@ export function getScene(): Scene {
       viewBackgroundColor: s.viewBackgroundColor,
     },
   };
+}
+
+// Like getScene, but also includes text that is still being typed (it only
+// becomes an element when the editor closes), so autosave can't lose it.
+export function getSceneForSave(): Scene {
+  const scene = getScene();
+  const editing = useStore.getState().editingText;
+  if (!editing || editing.text.trim() === "") return scene;
+
+  const text = editing.text.trimEnd();
+  const el: SketchElement = {
+    ...editing.element,
+    text,
+    ...measureText(text, editing.element.fontSize, editing.element.fontFamily),
+  };
+  const elements = editing.isNew
+    ? [...scene.elements, el]
+    : scene.elements.map((e) => (e.id === el.id ? el : e));
+  return { ...scene, elements };
 }
 
 export function hasContent(): boolean {

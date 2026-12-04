@@ -3,14 +3,7 @@ import type {
   LinearElement,
   Point,
   ShapeElement,
-  SketchElement,
 } from "../types";
-
-export const SHAPE_TYPES = ["rectangle", "ellipse", "diamond"] as const;
-
-export function isShapeElement(el: SketchElement): el is ShapeElement {
-  return (SHAPE_TYPES as readonly string[]).includes(el.type);
-}
 
 // While dragging up/left, width/height go negative.
 // On commit, flip so x/y is the true top-left and sizes are positive.

@@ -1,5 +1,6 @@
 import { getCameraToFit } from "../math/viewport";
-import { applyScene, hasContent } from "../store/scene";
+import { readBackup, saveBackup } from "../storage/backup";
+import { applyScene, getScene, hasContent } from "../store/scene";
 import { showToast, useUI, type LoadSource } from "../store/ui";
 import { useStore } from "../store/useStore";
 import type { Scene } from "../types";
@@ -19,8 +20,35 @@ export function clearShareHash() {
   }
 }
 
+const UNDO_WINDOW_MS = 10_000;
+
+// Swap the current board with the one kept before the last load. Calling it
+// twice flips back, so the toast's button alternates between "Undo" and "Redo".
+function swapWithBackup(label: "Undo" | "Redo") {
+  const backup = readBackup();
+  if (!backup) {
+    showToast("Nothing to restore");
+    return;
+  }
+  const current = hasContent() ? getScene() : null;
+  applyScene(backup);
+  if (current) saveBackup(current);
+  showToast(
+    label === "Undo" ? "Previous board restored" : "Loaded board restored",
+    UNDO_WINDOW_MS,
+    current
+      ? {
+          label: label === "Undo" ? "Redo load" : "Undo load",
+          run: () => swapWithBackup(label === "Undo" ? "Redo" : "Undo"),
+        }
+      : undefined,
+  );
+}
+
 // Replace the whole board. Also the path taken when the visitor's board is empty.
 export function loadScene(scene: Scene, source: LoadSource) {
+  const hadContent = hasContent();
+  if (hadContent) saveBackup(getScene()); // so "Replace my content" can be undone
   applyScene(scene);
   if (source === "link") {
     // the sender's pan/zoom means nothing on this screen, so fit the board in view
@@ -32,7 +60,13 @@ export function loadScene(scene: Scene, source: LoadSource) {
     if (camera) useStore.getState().setCamera(camera);
   }
   clearShareHash();
-  showToast(source === "link" ? "Board loaded from link" : "File opened");
+  showToast(
+    source === "link" ? "Board loaded from link" : "File opened",
+    hadContent ? UNDO_WINDOW_MS : undefined,
+    hadContent
+      ? { label: "Undo load", run: () => swapWithBackup("Undo") }
+      : undefined,
+  );
 }
 
 // Ask first when there's something to lose, otherwise load straight away.

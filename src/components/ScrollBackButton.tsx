@@ -5,7 +5,7 @@ import {
   getLastVisibleElement,
   isContentOffscreen,
 } from "../math/viewport";
-import { animateCameraTo } from "../math/animateCamera";
+import { animateCameraTo } from "../store/animateCamera";
 import { useStore } from "../store/useStore";
 
 export function ScrollBackButton() {

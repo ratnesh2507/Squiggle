@@ -2,9 +2,39 @@ import { MIN_ELEMENT_SIZE, ROTATION_STEP } from "../constants";
 import { getElementBounds, rotatePoint } from "../math/geometry";
 import type { ResizeHandle } from "../math/handles";
 import type { LinearElement, Point, SketchElement } from "../types";
-import { measureText } from "../elements/text";
+import { measureText } from "./text";
 
 const EPS = 1e-6;
+
+type Span = { lo: number; hi: number; flipped: boolean };
+
+// The low edge (west / north) is being dragged to `q`; `pinned` (the high edge) stays put.
+function dragLowEdge(q: number, pinned: number, canFlip: boolean): Span {
+  if (q <= pinned - MIN_ELEMENT_SIZE)
+    return { lo: q, hi: pinned, flipped: false };
+  if (canFlip) {
+    return {
+      lo: pinned,
+      hi: Math.max(q, pinned + MIN_ELEMENT_SIZE),
+      flipped: true,
+    };
+  }
+  return { lo: pinned - MIN_ELEMENT_SIZE, hi: pinned, flipped: false };
+}
+
+// The high edge (east / south) is being dragged to `q`; `pinned` (the low edge) stays put.
+function dragHighEdge(q: number, pinned: number, canFlip: boolean): Span {
+  if (q >= pinned + MIN_ELEMENT_SIZE)
+    return { lo: pinned, hi: q, flipped: false };
+  if (canFlip) {
+    return {
+      lo: Math.min(q, pinned - MIN_ELEMENT_SIZE),
+      hi: pinned,
+      flipped: true,
+    };
+  }
+  return { lo: pinned, hi: pinned + MIN_ELEMENT_SIZE, flipped: false };
+}
 
 export function resizeElement(
   start: SketchElement,
@@ -28,11 +58,24 @@ export function resizeElement(
   const movesN = handle.includes("n");
   const movesS = handle.includes("s");
 
+  // Dragging an edge past the opposite one flips the element over it.
+  // Not for text (it would mirror the letters) and not for Shift-resizes of a
+  // corner, which keep their proportions and so stop at the minimum size.
+  const canFlip = start.type !== "text" && !(keepAspect && handle.length === 2);
+
   let { minX, minY, maxX, maxY } = b;
-  if (movesW) minX = Math.min(qx, maxX - MIN_ELEMENT_SIZE);
-  if (movesE) maxX = Math.max(qx, minX + MIN_ELEMENT_SIZE);
-  if (movesN) minY = Math.min(qy, maxY - MIN_ELEMENT_SIZE);
-  if (movesS) maxY = Math.max(qy, minY + MIN_ELEMENT_SIZE);
+  let flipX = false;
+  let flipY = false;
+  if (movesW) {
+    ({ lo: minX, hi: maxX, flipped: flipX } = dragLowEdge(qx, maxX, canFlip));
+  } else if (movesE) {
+    ({ lo: minX, hi: maxX, flipped: flipX } = dragHighEdge(qx, minX, canFlip));
+  }
+  if (movesN) {
+    ({ lo: minY, hi: maxY, flipped: flipY } = dragLowEdge(qy, maxY, canFlip));
+  } else if (movesS) {
+    ({ lo: minY, hi: maxY, flipped: flipY } = dragHighEdge(qy, minY, canFlip));
+  }
 
   // 3. corners: uniform scale for Shift, and always for text (it scales the font)
   const ow = b.maxX - b.minX;
@@ -78,13 +121,11 @@ export function resizeElement(
   ) {
     const sx = ow > EPS ? nw / ow : 1;
     const sy = oh > EPS ? nh / oh : 1;
-    const abs = start.points.map(
-      ([px, py]) =>
-        [
-          left + (start.x + px - b.minX) * sx,
-          top + (start.y + py - b.minY) * sy,
-        ] as Point,
-    );
+    const abs = start.points.map(([px, py]) => {
+      const ux = flipX ? b.maxX - (start.x + px) : start.x + px - b.minX;
+      const uy = flipY ? b.maxY - (start.y + py) : start.y + py - b.minY;
+      return [left + ux * sx, top + uy * sy] as Point;
+    });
     const [ox, oy] = abs[0];
     return {
       ...start,

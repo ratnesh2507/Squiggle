@@ -3,11 +3,16 @@ import type { Scene } from "../types";
 
 export type LoadSource = "link" | "file";
 
+export type Toast = {
+  message: string;
+  action?: { label: string; run: () => void }; // e.g. "Undo"
+};
+
 type UIState = {
   incoming: { scene: Scene; source: LoadSource } | null; // waiting for the user's choice
   linkError: string | null;
   shareOpen: boolean;
-  toast: string | null;
+  toast: Toast | null;
   paletteOpen: boolean;
   setPaletteOpen: (v: boolean) => void;
   setIncoming: (v: UIState["incoming"]) => void;
@@ -29,10 +34,19 @@ export const useUI = create<UIState>((set) => ({
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
-export function showToast(message: string, ms = 3500) {
+export function showToast(
+  message: string,
+  ms = 3500,
+  action?: Toast["action"],
+) {
   clearTimeout(toastTimer);
-  useUI.setState({ toast: message });
+  useUI.setState({ toast: { message, action } });
   toastTimer = setTimeout(() => useUI.setState({ toast: null }), ms);
+}
+
+export function dismissToast() {
+  clearTimeout(toastTimer);
+  useUI.setState({ toast: null });
 }
 
 export function isModalOpen() {

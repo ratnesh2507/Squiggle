@@ -46,4 +46,5 @@ export const TEXT_LINE_HEIGHT = 1.25; // unitless multiplier of fontSize
 export const SELECTION_PAD = 6; // screen px between element and its selection box
 export const ROTATE_HANDLE_OFFSET = 24; // screen px above the box
 export const MIN_ELEMENT_SIZE = 4; // world units
+export const HACHURE_MAX_EXTENT = 20_000; // world units; bigger filled shapes get a solid fill (hachure lines are expensive)
 export const ROTATION_STEP = Math.PI / 12; // Shift snaps rotation to 15 degrees

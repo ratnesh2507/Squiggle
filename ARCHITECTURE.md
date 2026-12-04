@@ -48,19 +48,19 @@ src/
 ├── main.tsx, App.tsx, index.css
 ├── types.ts            All shared types (SketchElement, Scene, ToolType, Camera)
 ├── constants.ts        Limits, defaults, tool shortcuts, font
-├── utils/              id.ts, debounce.ts
+├── utils/              id.ts, debounce.ts, platform.ts
 ├── math/
 │   ├── coords.ts       screenToWorld, worldToScreen, zoomAtPoint
 │   ├── geometry.ts     Bounds, rotation, segment distance, point-in-polygon
 │   ├── hitTest.ts      Which element is under a point
 │   ├── handles.ts      Resize/rotate/endpoint handle positions and cursors
 │   ├── viewport.ts     Viewport bounds, off-screen test, fit and center cameras
-│   └── animateCamera.ts  Smooth camera glide
+│   └── gesture.ts      pinchCamera: two-finger pinch and pan
 ├── elements/
 │   ├── newElement.ts   Factories for each element kind
 │   ├── mutateElement.ts  normalizeShape, setLinearEnd, finalizeFreeDraw
-│   ├── transform.ts    resizeElement, getRotatedAngle, moveLinearPoint
-│   ├── freedraw.ts     perfect-freehand outline to a cached Path2D
+│   ├── transform.ts    resizeElement (with flipping), getRotatedAngle, moveLinearPoint
+│   ├── freedraw.ts     perfect-freehand outline to a cached Path2D, decimatePoints
 │   └── text.ts         measureText
 ├── store/
 │   ├── useStore.ts     Main store: elements, camera, tool, selection
@@ -79,7 +79,7 @@ src/
 ├── export/             exportJson, importJson, exportPng
 ├── storage/            localStorage.ts
 ├── commands/           commands.ts (registry + shared actions)
-├── hooks/              useKeyboardShortcuts, useAutosave
+├── hooks/              useKeyboardShortcuts, useAutosave, useWheelGuard
 └── components/         Toolbar, StylePanel, TextEditor, dialogs, palette, ...
 ```
 
@@ -103,7 +103,7 @@ App, main
 
 The reason is testability and sanity: the rotation and hit-testing math can be reasoned about (and unit-tested) without any UI, and a UI component can never be imported by the math.
 
-**Known exception:** `math/animateCamera.ts` imports the store. It is tracked in the roadmap and would belong in `canvas/` or `store/`.
+The rule is enforced by ESLint (`no-restricted-imports`, configured per folder in `eslint.config.js`), so a bad import fails `npm run lint`. The camera glide lives in `store/animateCamera.ts` because it reads and writes the store.
 
 ## 3. Core concepts
 
@@ -159,7 +159,7 @@ store change ──► schedule() ──► requestAnimationFrame ──► draw
 1. Reset the transform and fill the background in raw device pixels.
 2. Apply the camera and device-pixel-ratio in one matrix:
    `setTransform(dpr·zoom, 0, 0, dpr·zoom, dpr·scrollX, dpr·scrollY)`.
-3. Draw every live element in world coordinates, in array order (later = on top).
+3. Draw every live element that touches the viewport (plus a margin), in world coordinates and array order (later = on top). Each element is drawn inside a `try/catch`, so one bad element cannot stop the others.
    - Elements under the eraser are drawn at 25% opacity as a preview.
    - The text currently being edited is skipped (the `<textarea>` shows it).
 4. Draw the element that is being drawn right now (`draggingElement`).
@@ -169,8 +169,11 @@ store change ──► schedule() ──► requestAnimationFrame ──► draw
 
 Rotation is applied around the bounds center, then a `switch` on `type`:
 
-- **rectangle / ellipse / diamond:** rough.js shapes (diamond is a polygon). Fill uses rough's hachure style when a background is set.
+- **rectangle / ellipse / diamond:** rough.js shapes (diamond is a polygon). Fill uses rough's hachure style when a background is set, or a plain solid fill when the shape is larger than `HACHURE_MAX_EXTENT` (hachure lines are expensive).
 - **line / arrow:** a rough.js line; the arrowhead is two extra short lines at the end point.
+
+rough.js drawings are generated once and cached (`renderElement.ts`). They are built in the element's local space, so moving never invalidates them; shapes are keyed by size and style, lines and arrows by their `points` array.
+
 - **freedraw:** `perfect-freehand` turns the points into an outline polygon, which is built into a `Path2D` and **filled** (that is what gives variable thickness). The path is cached in a `WeakMap` keyed by the `points` array, so moving a stroke reuses it.
 - **text:** `fillText` per line, using the Caveat font.
 
@@ -209,7 +212,9 @@ Points worth knowing:
 - **Cancel:** `cancelInteraction()` aborts whatever is in progress and restores the original element (for moves, resizes and rotations). It is triggered by Escape and by switching tools mid-drag.
 - **Safety net:** `pointermove` with no buttons pressed means the drag is over (the release was missed), so the interaction is cancelled.
 - **Hover cursor:** set directly on the canvas element (not through React) so hovering never re-renders anything.
-- **Wheel:** attached natively with `{ passive: false }` so `preventDefault` can stop browser zoom. Ctrl/Cmd + wheel (and trackpad pinch) zooms toward the cursor; a plain wheel pans.
+- **Wheel:** attached natively with `{ passive: false }` so `preventDefault` can stop browser zoom. Ctrl/Cmd + wheel (and trackpad pinch) zooms toward the cursor; a plain wheel pans. `useWheelGuard` cancels Ctrl/Cmd + wheel everywhere else, so the page never zooms over the panels.
+- **Touch:** fingers are tracked in a map. A second finger cancels whatever the first started and switches to a two-finger pinch and pan (`math/gesture.ts`); a third finger is ignored.
+- **Pencil:** coalesced pointer events are used, so fast strokes keep every sample.
 - **After drawing a shape, line or arrow,** the new element is selected and the tool returns to Select. The pencil stays active for repeated strokes.
 
 ## 7. Hit-testing and handles
@@ -233,10 +238,12 @@ The eraser uses the same hit-test, and samples points along the whole path betwe
 
 1. Rotate the pointer into the element's unrotated frame (`-angle` around the old center).
 2. Subtract the _grab offset_ (how far inside the handle padding you grabbed), so the shape does not jump.
-3. Move only the dragged edges; clamp to a minimum size.
+3. Move only the dragged edges. Dragging an edge past the opposite one flips the element over it (strokes and lines are mirrored); otherwise it stops at a minimum size. Text and Shift-resized corners do not flip.
 4. For corners with Shift (and always for text), scale uniformly. Text also scales `fontSize` and is re-measured.
 5. Take the new center, rotate it back by `+angle` around the **old** center, and recompute `x, y` from it.
 6. Lines and strokes also remap their `points` into the new box.
+
+While a long pencil stroke (over 300 points) is being resized, a light copy with the same bounds is used so each frame stays cheap; the exact result is computed when you let go.
 
 **Rotation** uses the change in angle between the pointer at drag start and now, so there is no jump when you grab the handle. Shift snaps to 15°.
 
@@ -271,7 +278,7 @@ Canvas has no text input, so editing uses a floating `<textarea>`:
 
 ## 11. Persistence
 
-- **Autosave** (`hooks/useAutosave.ts`): a store subscription watches only the persisted fields. A change schedules a save 500 ms later (debounced); the save is also flushed when the tab is hidden or closed.
+- **Autosave** (`hooks/useAutosave.ts`): a store subscription watches only the persisted fields. A change schedules a save 500 ms later (debounced); the save is also flushed when the tab is hidden or closed. It saves through `getSceneForSave()`, which also includes text that is still being typed, so closing the tab mid-edit loses nothing. When the tab regains focus it checks whether another tab saved a newer board (`takeSceneFromOtherTab`) and, if so, adopts that drawing while keeping its own pan and zoom.
 - **Startup order** (`main.tsx`): load the saved board, apply it, then look at the URL hash for a shared link. The order matters because "is the board empty?" decides whether the link shows a dialog.
 - **Corruption:** if the saved data fails validation, the raw text is copied to `board:scene:corrupt` and the app starts empty instead of crashing or silently overwriting it.
 - Only live elements are saved; soft-deleted ones are dropped.
@@ -301,6 +308,7 @@ Details:
 - The hash is parsed by hand (`#data=` prefix) because `URLSearchParams` would turn the `+` characters lz-string uses into spaces.
 - The hash is cleared (`history.replaceState`) after any decision, so a refresh does not prompt again. If you refresh _before_ deciding, the prompt returns.
 - The `hashchange` listener handles a second link pasted into the same tab.
+- Before a load replaces a non-empty board, the old board is kept in `localStorage` (`storage/backup.ts`) and the confirmation toast offers **Undo load**. Undoing swaps the two boards, so the toast then offers **Redo load**.
 - The camera is not shared. A loaded link is **fit to the visitor's window** instead.
 - The dialog's backup buttons save _the visitor's current_ board, not the incoming one.
 - The same dialog is used when opening a `.json` file.
@@ -317,11 +325,13 @@ While any dialog is open, shortcuts are disabled (`isModalOpen()`), so Delete ca
 
 All data from outside is untrusted: localStorage, files and links. It passes through `validateScene` before it can reach the store.
 
-`validateScene` checks the version, rebuilds every element field by field (so unknown fields never get through), clamps numbers to safe ranges, rejects non-finite values, caps element, point and text counts, restricts color strings to a safe character set, forces `fontFamily` back to the bundled font, and drops unknown element types. Limits are listed in [docs/SCENE_FORMAT.md](docs/SCENE_FORMAT.md).
+`validateScene` checks the version, rebuilds every element field by field (so unknown fields never get through), clamps numbers to safe ranges, rejects non-finite values, caps element, point and text counts, accepts only hex, `rgb()`/`hsl()` and plain named colors, forces `fontFamily` back to the bundled font, and drops unknown element types. Limits are listed in [docs/SCENE_FORMAT.md](docs/SCENE_FORMAT.md).
 
 No user content is ever inserted as HTML. Text is drawn on the canvas or placed in a textarea's value.
 
-Known gaps (oversized filled shapes can still be slow to draw, and the decompression guard only limits the compressed length) are tracked in [docs/ROADMAP.md](docs/ROADMAP.md).
+Cost limits: element, point and total-point caps keep loading bounded; filled shapes above `HACHURE_MAX_EXTENT` fall back to a solid fill; and share links are decoded with a bounded decoder (`share/boundedDecompress.ts`) that stops once the decoded text passes 6,000,000 characters, because lz-string's own decoder has no output limit. A link on an empty board still loads without a prompt: with these limits its cost is bounded.
+
+Remaining ideas are tracked in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## 15. Design decisions
 

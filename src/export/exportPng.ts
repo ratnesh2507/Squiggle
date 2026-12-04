@@ -7,7 +7,8 @@ import { useStore } from "../store/useStore";
 
 const PADDING = 32; // world units around the content
 const MAX_SIDE = 8192; // browsers refuse canvases much larger than this
-const MAX_PIXELS = 40_000_000;
+// Safari / iOS cap a canvas at about 16.7 million pixels and fail silently above that
+const MAX_PIXELS = 16_000_000;
 
 export async function exportPng() {
   const s = useStore.getState();
@@ -58,7 +59,13 @@ export async function exportPng() {
   ctx.setTransform(scale, 0, 0, scale, -minX * scale, -minY * scale);
 
   const rc = rough.canvas(canvas);
-  for (const el of elements) renderElement(rc, ctx, el);
+  for (const el of elements) {
+    try {
+      renderElement(rc, ctx, el);
+    } catch (e) {
+      console.error("Couldn't export element", el.id, e); // keep going: export the rest
+    }
+  }
 
   canvas.toBlob((blob) => {
     if (!blob) {

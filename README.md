@@ -9,12 +9,14 @@ A hand-drawn style whiteboard that runs entirely in your browser. Sketch diagram
 ## Features
 
 **Drawing**
+
 - Rectangle, diamond, ellipse, line, arrow, freehand pencil and text
 - Hand-drawn look powered by rough.js, with adjustable sloppiness
 - Smooth, pressure-style pencil strokes
 - Eraser that previews what it will remove before you let go
 
 **Editing**
+
 - Select, move and delete, with Shift+click multi-select and Select all
 - Resize and rotate handles (Shift keeps proportions and snaps rotation to 15°)
 - Draggable endpoints for lines and arrows
@@ -22,11 +24,13 @@ A hand-drawn style whiteboard that runs entirely in your browser. Sketch diagram
 - Undo and redo for every action (last 100 steps)
 
 **Canvas**
+
 - Infinite canvas: pan with Space + drag, middle mouse, the hand tool or the scroll wheel
 - Zoom toward the cursor (10% to 3000%), zoom to fit
 - "Scroll back to content" button with a smooth glide when you wander off
 
 **Saving and sharing**
+
 - Autosave to your browser's local storage
 - Save and open boards as `.json` files
 - Export as PNG
@@ -48,12 +52,14 @@ npm run dev
 
 Open the URL Vite prints (usually http://localhost:5173).
 
-| Script | What it does |
-|---|---|
-| `npm run dev` | Start the dev server with hot reload |
-| `npm run build` | Type-check and create a production build in `dist/` |
-| `npm run preview` | Serve the production build locally |
-| `npm run lint` | Run ESLint |
+| Script              | What it does                                        |
+| ------------------- | --------------------------------------------------- |
+| `npm run dev`       | Start the dev server with hot reload                |
+| `npm run build`     | Type-check and create a production build in `dist/` |
+| `npm run preview`   | Serve the production build locally                  |
+| `npm run typecheck` | Type-check without building                         |
+| `npm run lint`      | Run ESLint (this also enforces the import layering) |
+| `npm test`          | Run the unit tests (Vitest)                         |
 
 If something looks stale after a big edit, restart the dev server and hard-refresh the page (Ctrl+Shift+R). Hot reload can keep old modules alive.
 
@@ -61,13 +67,13 @@ If something looks stale after a big edit, restart the dev server and hard-refre
 
 Press a key to pick a tool, then drag on the canvas.
 
-| Key | Tool | Key | Tool |
-|---|---|---|---|
-| `V` | Select | `A` | Arrow |
-| `H` | Hand (pan) | `L` | Line |
-| `R` | Rectangle | `P` | Pencil |
-| `D` | Diamond | `T` | Text |
-| `O` | Ellipse | `E` | Eraser |
+| Key | Tool       | Key | Tool   |
+| --- | ---------- | --- | ------ |
+| `V` | Select     | `A` | Arrow  |
+| `H` | Hand (pan) | `L` | Line   |
+| `R` | Rectangle  | `P` | Pencil |
+| `D` | Diamond    | `T` | Text   |
+| `O` | Ellipse    | `E` | Eraser |
 
 Useful extras: `Ctrl+Z` undo, `Ctrl+Shift+Z` redo, `Delete` remove, `Ctrl+A` select all, `Ctrl+S` save, `Ctrl+O` open, `Shift+1` zoom to fit, `Ctrl+K` command palette.
 
@@ -84,17 +90,17 @@ The full list is in [docs/SHORTCUTS.md](docs/SHORTCUTS.md), and the command pale
 
 ## Tech stack
 
-| Area | Choice |
-|---|---|
-| UI and build | React, TypeScript, Vite |
-| Drawing | HTML Canvas 2D |
-| Hand-drawn style | [rough.js](https://roughjs.com) |
-| Pencil strokes | [perfect-freehand](https://github.com/steveruizok/perfect-freehand) |
-| State | [Zustand](https://zustand-demo.pmnd.rs) |
-| Share links | [lz-string](https://github.com/pieroxy/lz-string) |
-| Styling | Tailwind CSS |
-| Icons | lucide-react |
-| Font | Caveat (SIL Open Font License) via [Fontsource](https://fontsource.org) |
+| Area             | Choice                                                                  |
+| ---------------- | ----------------------------------------------------------------------- |
+| UI and build     | React, TypeScript, Vite                                                 |
+| Drawing          | HTML Canvas 2D                                                          |
+| Hand-drawn style | [rough.js](https://roughjs.com)                                         |
+| Pencil strokes   | [perfect-freehand](https://github.com/steveruizok/perfect-freehand)     |
+| State            | [Zustand](https://zustand-demo.pmnd.rs)                                 |
+| Share links      | [lz-string](https://github.com/pieroxy/lz-string)                       |
+| Styling          | Tailwind CSS                                                            |
+| Icons            | lucide-react                                                            |
+| Font             | Caveat (SIL Open Font License) via [Fontsource](https://fontsource.org) |
 
 There is no backend.
 
@@ -110,8 +116,9 @@ src/
 ├── export/      JSON and PNG import and export
 ├── commands/    Command registry used by the palette and shortcuts
 ├── components/  Toolbar, style panel, dialogs, palette
-├── hooks/       Keyboard shortcuts, autosave
-└── storage/     localStorage access
+├── hooks/       Keyboard shortcuts, autosave, wheel guard
+├── utils/       Ids, debounce, platform detection
+└── storage/     localStorage autosave and the replaced-board backup
 ```
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains how the pieces fit together and why. The saved data format is documented in [docs/SCENE_FORMAT.md](docs/SCENE_FORMAT.md).
@@ -129,7 +136,7 @@ Current versions of Chrome, Edge, Firefox and Safari. Squiggle needs Pointer Eve
 
 ## Known limitations
 
-- Touch support is basic: you can draw, but pinch to zoom and two-finger pan are not built yet.
+- Pencil strokes use simulated pressure, not real pen pressure (that would need a third value per point in the saved format).
 - There is no drag-to-select box or group resize, and no copy and paste yet.
 - Everything lives in your browser. Clearing site data erases the autosaved board, so save important boards to a file.
 
